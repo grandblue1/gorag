@@ -1,0 +1,5 @@
+.idea
+Dockerfile
+.env
+onnx/embedding_model/model.onnx
+onnx/embedding_model/tokenizer.json
