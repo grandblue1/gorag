@@ -15,9 +15,9 @@ type OnnxEmbeddings struct {
 	tokenizer *tokenizer.Tokenizer
 }
 
-// TODO: Add context cancellation support in GenerateEmbedding
 // TODO: Add concurrent access protection - ONNX sessions may not be thread-safe
-// TODO: Consider connection pooling if you need high throughput
+
+// NewOnnxEmbeddings initializes a new OnnxEmbeddings instance with the given model and tokenizer paths.
 func NewOnnxEmbeddings(modelPath, tokenizerPath string) (*OnnxEmbeddings, error) {
 	tk, err := pretrained.FromFile(tokenizerPath)
 	if err != nil {
@@ -46,15 +46,17 @@ func NewOnnxEmbeddings(modelPath, tokenizerPath string) (*OnnxEmbeddings, error)
 	}, nil
 }
 
+// GenerateEmbedding generates an embedding for the given text.
 func (oe *OnnxEmbeddings) GenerateEmbedding(ctx context.Context, text string) ([]float32, error) {
 	if text == "" {
 		return nil, fmt.Errorf("text is empty")
 	}
 
 	tok := oe.tokenize(text)
-	return oe.getEmbedding(tok)
+	return oe.getEmbedding(ctx, tok)
 }
 
+// BatchGenerateEmbeddings generates embeddings for a batch of texts.
 func (oe *OnnxEmbeddings) BatchGenerateEmbeddings(ctx context.Context, texts []string) ([][]float32, error) {
 	out := make([][]float32, 0, len(texts))
 	for _, t := range texts {
@@ -81,6 +83,7 @@ func (oe *OnnxEmbeddings) Close() error {
 	return nil
 }
 
+// tokenize converts input text into token IDs, type IDs, and attention masks using the tokenizer.
 func (oe *OnnxEmbeddings) tokenize(text string) *models.TokenizerOutput {
 	encoding, err := oe.tokenizer.Encode(tokenizer.NewSingleEncodeInput(tokenizer.NewInputSequence(text)), true)
 	if err != nil {
@@ -114,7 +117,9 @@ func (oe *OnnxEmbeddings) tokenize(text string) *models.TokenizerOutput {
 		AttentionMask: attentionMask,
 	}
 }
-func (oe *OnnxEmbeddings) getEmbedding(tok *models.TokenizerOutput) ([]float32, error) {
+
+// getEmbedding runs the ONNX model to get the embedding for the given tokenized input.
+func (oe *OnnxEmbeddings) getEmbedding(ctx context.Context, tok *models.TokenizerOutput) ([]float32, error) {
 	seqLen := len(tok.InputIDs)
 	if seqLen == 0 {
 		return nil, fmt.Errorf("no tokens")
@@ -145,6 +150,12 @@ func (oe *OnnxEmbeddings) getEmbedding(tok *models.TokenizerOutput) ([]float32, 
 		return nil, err
 	}
 	defer mask.Destroy()
+
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	default:
+	}
 
 	if err := oe.model.Run([]ort.Value{ids, types, mask}, []ort.Value{outputTensor}); err != nil {
 		return nil, fmt.Errorf("failed to run ONNX model: %v", err)
@@ -178,6 +189,7 @@ func (oe *OnnxEmbeddings) getEmbedding(tok *models.TokenizerOutput) ([]float32, 
 	return embed, nil
 }
 
+// makeTensor creates an ONNX tensor from a slice of uint32 values.
 func makeTensor(x []uint32) (*ort.Tensor[int64], error) {
 	inputShape := ort.NewShape(1, int64(len(x)))
 	inputData := make([]int64, len(x))
