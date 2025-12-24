@@ -7,7 +7,8 @@ import (
 
 	"github.com/grandblue1/gorag/api"
 	"github.com/grandblue1/gorag/internal/chunker"
-	"github.com/grandblue1/gorag/internal/embedding/factory"
+	embeddingFactory "github.com/grandblue1/gorag/internal/embedding/factory"
+	llmFactory "github.com/grandblue1/gorag/internal/llm/factory"
 	"github.com/grandblue1/gorag/internal/rag"
 	"github.com/grandblue1/gorag/internal/vectordb"
 	"github.com/joho/godotenv"
@@ -22,12 +23,21 @@ func main() {
 	// Initialize services
 
 	// Create Embedding Service
-	embeddingFactory := factory.GetFactory()
+	embFactory := embeddingFactory.GetFactory()
 	embConfig := buildEmbeddingConfig()
 
-	embService, err := embeddingFactory.Create(embConfig)
+	embService, err := embFactory.Create(embConfig)
 	if err != nil {
 		log.Fatalf("Failed to initialize embedding service: %v", err)
+	}
+
+	// Create LLM Inference Service
+	infFactory := llmFactory.GetFactory()
+	llmConfig := buildLLMConfig()
+
+	infService, err := infFactory.Create(llmConfig)
+	if err != nil {
+		log.Fatalf("Failed to initialize LLM inference service: %v", err)
 	}
 
 	vectorDB, err := vectordb.NewQDrantClient(os.Getenv("QDRANT_URL"), os.Getenv("COLLECTION_NAME"))
@@ -35,7 +45,7 @@ func main() {
 		log.Fatalf("Failed to initialize vector database: %v", err)
 	}
 
-	ragPipeline := rag.NewRagPipeline(embService, vectorDB, os.Getenv("OPENROUTER_API_KEY"), 5)
+	ragPipeline := rag.NewRagPipeline(embService, infService, vectorDB, 5)
 	textSplitter := chunker.NewTextSplitter(500, 50)
 
 	server := api.NewServer(ragPipeline, embService, vectorDB, textSplitter)
@@ -55,21 +65,20 @@ func main() {
 	}
 }
 
-func buildEmbeddingConfig() factory.Config {
-	// Build embedding config based on environment variable
+func buildEmbeddingConfig() embeddingFactory.Config {
 	embeddingType := os.Getenv("EMBEDDING_SERVICE_TYPE")
 	if embeddingType == "" {
-		embeddingType = "onnx" // default to onnx
+		embeddingType = "onnx"
 	}
 
-	var embConfig factory.Config
+	var embConfig embeddingFactory.Config
 	switch embeddingType {
 	case "openai":
-		embConfig = factory.NewConfigBuilder("openai").
+		embConfig = embeddingFactory.NewConfigBuilder("openai").
 			WithAPIKey(os.Getenv("OPENAI_API_KEY")).
 			Build()
 	case "openrouter":
-		embConfig = factory.NewConfigBuilder("openrouter").
+		embConfig = embeddingFactory.NewConfigBuilder("openrouter").
 			WithAPIKey(os.Getenv("OPENROUTER_API_KEY")).
 			WithAppID(os.Getenv("OPENROUTER_APP_ID")).
 			WithAppReference(os.Getenv("OPENROUTER_APP_REFERENCE")).
@@ -90,7 +99,7 @@ func buildEmbeddingConfig() factory.Config {
 				poolSize = p
 			}
 		}
-		embConfig = factory.NewConfigBuilder("onnx").
+		embConfig = embeddingFactory.NewConfigBuilder("onnx").
 			WithModelPath(modelPath).
 			WithTokenizerPath(tokenizerPath).
 			WithPoolSize(poolSize).
@@ -100,4 +109,44 @@ func buildEmbeddingConfig() factory.Config {
 	}
 
 	return embConfig
+}
+
+func buildLLMConfig() llmFactory.Config {
+	llmType := os.Getenv("LLM_SERVICE_TYPE")
+	if llmType == "" {
+		llmType = "openai"
+	}
+
+	var llmConfig llmFactory.Config
+	switch llmType {
+	case "openai":
+		modelName := os.Getenv("OPENAI_LLM_MODEL")
+		if modelName == "" {
+			modelName = "gpt-3.5-turbo"
+		}
+		llmConfig = llmFactory.NewConfigBuilder("openai").
+			WithAPIKey(os.Getenv("OPENAI_API_KEY")).
+			WithModelName(modelName).
+			Build()
+	case "openrouter":
+		llmConfig = llmFactory.NewConfigBuilder("openrouter").
+			WithAPIKey(os.Getenv("OPENROUTER_API_KEY")).
+			WithAppID(os.Getenv("OPENROUTER_APP_ID")).
+			WithAppReference(os.Getenv("OPENROUTER_APP_REFERENCE")).
+			WithModelName(os.Getenv("OPENROUTER_LLM_MODEL")).
+			Build()
+	case "ollama":
+		host := os.Getenv("OLLAMA_HOST")
+		if host == "" {
+			host = "localhost:11434"
+		}
+		llmConfig = llmFactory.NewConfigBuilder("ollama").
+			WithHost(host).
+			WithModelName(os.Getenv("OLLAMA_MODEL")).
+			Build()
+	default:
+		log.Fatalf("Unknown LLM service type: %s", llmType)
+	}
+
+	return llmConfig
 }

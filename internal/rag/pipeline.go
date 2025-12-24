@@ -5,29 +5,29 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/grandblue1/gorag/internal/embedding/base"
+	embeddingBase "github.com/grandblue1/gorag/internal/embedding/base"
+	llmBase "github.com/grandblue1/gorag/internal/llm/base"
 	"github.com/grandblue1/gorag/internal/vectordb"
 	"github.com/grandblue1/gorag/pkg/models"
-	"github.com/sashabaranov/go-openai"
 )
 
 type RAGPipeline struct {
-	embeddingService base.EmbeddingService
+	embeddingService embeddingBase.EmbeddingService
+	inferenceService llmBase.InferenceService
 	vectorDB         *vectordb.QDrantClient
-	llmClient        *openai.Client
 	topK             int
 }
 
 func NewRagPipeline(
-	embService base.EmbeddingService,
+	embService embeddingBase.EmbeddingService,
+	infService llmBase.InferenceService,
 	vdb *vectordb.QDrantClient,
-	openaiKey string,
 	topK int,
 ) *RAGPipeline {
 	return &RAGPipeline{
 		embeddingService: embService,
+		inferenceService: infService,
 		vectorDB:         vdb,
-		llmClient:        openai.NewClient(openaiKey),
 		topK:             topK,
 	}
 }
@@ -52,11 +52,12 @@ func (p *RAGPipeline) Query(ctx context.Context, question string) (*models.RAGRe
 		}, nil
 	}
 
-	// 3. Generate answer using LLM
+	// 3. Build context from retrieved documents
 	context_ := p.buildContext(retrievedDocs)
 
-	// 4. Call LLM to generate answer
-	answer, tokenUsed, err := p.generateAnswer(ctx, question, context_)
+	// 4. Build prompt and call LLM to generate answer
+	prompt := p.buildPrompt(question, context_)
+	answer, tokenUsed, err := p.inferenceService.GenerateText(ctx, prompt)
 	if err != nil {
 		return nil, fmt.Errorf("LLM error: %w", err)
 	}
@@ -68,7 +69,6 @@ func (p *RAGPipeline) Query(ctx context.Context, question string) (*models.RAGRe
 	}, nil
 }
 
-// buildContext builds context prompt
 func (p *RAGPipeline) buildContext(docs []models.SearchResult) string {
 	var sb strings.Builder
 	sb.WriteString("Here is the relevant reference information:\n\n")
@@ -80,45 +80,18 @@ func (p *RAGPipeline) buildContext(docs []models.SearchResult) string {
 	return sb.String()
 }
 
-// generateAnswer calls LLM to generate final answer
-func (p *RAGPipeline) generateAnswer(ctx context.Context, question, context string) (string, int, error) {
-	prompt := fmt.Sprintf(`You are a professional technical assistant. Please answer the user's question based on the following reference information.
-	
+func (p *RAGPipeline) buildPrompt(question, context string) string {
+	return fmt.Sprintf(`You are a professional technical assistant. Please answer the user's question based on the following reference information.
+
 	%s
-	
+
 	User Question: %s
-	
+
 	Please note:
 	1. Answer only based on the reference information, do not fabricate content
 	2. If the reference information is insufficient, please clearly state so
 	3. Answers should be accurate, professional, and easy to understand
 	4. You can cite reference information numbers
-	
+
 	Your answer:`, context, question)
-
-	req := openai.ChatCompletionRequest{
-		Model: openai.GPT3Dot5Turbo,
-		Messages: []openai.ChatCompletionMessage{
-			{
-				Role:    openai.ChatMessageRoleSystem,
-				Content: "You are a professional technical assistant who excels at accurately answering questions based on provided reference materials.",
-			},
-			{
-				Role:    openai.ChatMessageRoleUser,
-				Content: prompt,
-			},
-		},
-		Temperature:         0.7,
-		MaxCompletionTokens: 1000,
-	}
-
-	resp, err := p.llmClient.CreateChatCompletion(ctx, req)
-	if err != nil {
-		return "", 0, err
-	}
-	if len(resp.Choices) == 0 {
-		return "", 0, fmt.Errorf("no response from LLM")
-	}
-
-	return resp.Choices[0].Message.Content, resp.Usage.TotalTokens, nil
 }
