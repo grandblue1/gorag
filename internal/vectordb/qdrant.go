@@ -3,6 +3,7 @@ package vectordb
 import (
 	"context"
 	"fmt"
+
 	"github.com/google/uuid"
 	"github.com/grandblue1/gorag/pkg/models"
 	pb "github.com/qdrant/go-client/qdrant"
@@ -11,8 +12,11 @@ import (
 )
 
 type QDrantClient struct {
-	client         pb.PointsClient
-	collectionName string
+	conn              *grpc.ClientConn
+	client            pb.PointsClient
+	collectionsClient pb.CollectionsClient
+	collectionName    string
+	vectorSize        uint64
 }
 
 func NewQDrantClient(address, collectionName string) (*QDrantClient, error) {
@@ -20,10 +24,53 @@ func NewQDrantClient(address, collectionName string) (*QDrantClient, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to connect to QDrant: %v", err)
 	}
-	return &QDrantClient{
-		client:         pb.NewPointsClient(conn),
-		collectionName: collectionName,
-	}, nil
+
+	client := &QDrantClient{
+		conn:              conn,
+		client:            pb.NewPointsClient(conn),
+		collectionsClient: pb.NewCollectionsClient(conn),
+		collectionName:    collectionName,
+		vectorSize:        384, // Default embedding size, will be set dynamically
+	}
+
+	// Ensure collection exists
+	if err := client.ensureCollectionExists(context.Background()); err != nil {
+		return nil, fmt.Errorf("failed to ensure collection exists: %v", err)
+	}
+
+	return client, nil
+}
+
+func (q *QDrantClient) ensureCollectionExists(ctx context.Context) error {
+	// Check if collection exists
+	exists, err := q.collectionsClient.CollectionExists(ctx, &pb.CollectionExistsRequest{
+		CollectionName: q.collectionName,
+	})
+	if err != nil {
+		return fmt.Errorf("failed to check collection existence: %v", err)
+	}
+
+	if exists.GetResult().GetExists() {
+		return nil // Collection already exists
+	}
+
+	// Create collection with vector configuration
+	_, err = q.collectionsClient.Create(ctx, &pb.CreateCollection{
+		CollectionName: q.collectionName,
+		VectorsConfig: &pb.VectorsConfig{
+			Config: &pb.VectorsConfig_Params{
+				Params: &pb.VectorParams{
+					Size:     q.vectorSize,
+					Distance: pb.Distance_Cosine,
+				},
+			},
+		},
+	})
+	if err != nil {
+		return fmt.Errorf("failed to create collection: %v", err)
+	}
+
+	return nil
 }
 
 func (q *QDrantClient) UpsertDocuments(ctx context.Context, docs []models.Document) error {
@@ -122,4 +169,11 @@ func (q *QDrantClient) Search(ctx context.Context, queryVector []float32, topK i
 	}
 
 	return results, nil
+}
+
+func (q *QDrantClient) Close() error {
+	if q.conn != nil {
+		return q.conn.Close()
+	}
+	return nil
 }
