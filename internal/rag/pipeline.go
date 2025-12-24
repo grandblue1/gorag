@@ -5,21 +5,21 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/grandblue1/gorag/internal/embedding"
+	"github.com/grandblue1/gorag/internal/embedding/base"
 	"github.com/grandblue1/gorag/internal/vectordb"
 	"github.com/grandblue1/gorag/pkg/models"
 	"github.com/sashabaranov/go-openai"
 )
 
 type RAGPipeline struct {
-	embeddingService embedding.EmbeddingService
+	embeddingService base.EmbeddingService
 	vectorDB         *vectordb.QDrantClient
 	llmClient        *openai.Client
 	topK             int
 }
 
 func NewRagPipeline(
-	embService embedding.EmbeddingService,
+	embService base.EmbeddingService,
 	vdb *vectordb.QDrantClient,
 	openaiKey string,
 	topK int,

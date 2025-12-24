@@ -7,7 +7,7 @@ import (
 
 	"github.com/grandblue1/gorag/api"
 	"github.com/grandblue1/gorag/internal/chunker"
-	"github.com/grandblue1/gorag/internal/embedding"
+	"github.com/grandblue1/gorag/internal/embedding/factory"
 	"github.com/grandblue1/gorag/internal/rag"
 	"github.com/grandblue1/gorag/internal/vectordb"
 	"github.com/joho/godotenv"
@@ -20,9 +20,16 @@ func main() {
 	}
 
 	// Initialize services
-	//embService := embedding.NewOpenAIEmbeddings(os.Getenv("OPENAPI_API_KEY"))
-	//embService := embedding.NewOpenRouterEmbeddings(os.Getenv("OPENROUTER_API_KEY"), "my-app-id", "localhost", "openai/text-embedding-3-small")
-	embService, err := embedding.NewOnnxEmbeddings("../onnx/embedding_model/model.onnx", "../onnx/embedding_model/tokenizer.json")
+
+	// Create Embedding Service
+	embeddingFactory := factory.GetFactory()
+	embConfig := buildEmbeddingConfig()
+
+	embService, err := embeddingFactory.Create(embConfig)
+	if err != nil {
+		log.Fatalf("Failed to initialize embedding service: %v", err)
+	}
+
 	vectorDB, err := vectordb.NewQDrantClient(os.Getenv("QDRANT_URL"), os.Getenv("COLLECTION_NAME"))
 	if err != nil {
 		log.Fatalf("Failed to initialize vector database: %v", err)
@@ -46,4 +53,51 @@ func main() {
 	if err := fiberServer.Start(); err != nil {
 		log.Fatalf("Failed to start server: %v", err)
 	}
+}
+
+func buildEmbeddingConfig() factory.Config {
+	// Build embedding config based on environment variable
+	embeddingType := os.Getenv("EMBEDDING_SERVICE_TYPE")
+	if embeddingType == "" {
+		embeddingType = "onnx" // default to onnx
+	}
+
+	var embConfig factory.Config
+	switch embeddingType {
+	case "openai":
+		embConfig = factory.NewConfigBuilder("openai").
+			WithAPIKey(os.Getenv("OPENAI_API_KEY")).
+			Build()
+	case "openrouter":
+		embConfig = factory.NewConfigBuilder("openrouter").
+			WithAPIKey(os.Getenv("OPENROUTER_API_KEY")).
+			WithAppID(os.Getenv("OPENROUTER_APP_ID")).
+			WithAppReference(os.Getenv("OPENROUTER_APP_REFERENCE")).
+			WithModelName(os.Getenv("OPENROUTER_MODEL_NAME")).
+			Build()
+	case "onnx":
+		modelPath := os.Getenv("ONNX_MODEL_PATH")
+		if modelPath == "" {
+			modelPath = "../onnx/embedding_model/model.onnx"
+		}
+		tokenizerPath := os.Getenv("ONNX_TOKENIZER_PATH")
+		if tokenizerPath == "" {
+			tokenizerPath = "../onnx/embedding_model/tokenizer.json"
+		}
+		poolSize := 2
+		if ps := os.Getenv("ONNX_POOL_SIZE"); ps != "" {
+			if p, err := strconv.Atoi(ps); err == nil {
+				poolSize = p
+			}
+		}
+		embConfig = factory.NewConfigBuilder("onnx").
+			WithModelPath(modelPath).
+			WithTokenizerPath(tokenizerPath).
+			WithPoolSize(poolSize).
+			Build()
+	default:
+		log.Fatalf("Unknown embedding service type: %s", embeddingType)
+	}
+
+	return embConfig
 }
