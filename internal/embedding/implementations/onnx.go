@@ -3,6 +3,7 @@ package implementations
 import (
 	"context"
 	"fmt"
+	"sync"
 
 	"github.com/grandblue1/gorag/pkg/models"
 	"github.com/sugarme/tokenizer"
@@ -11,8 +12,9 @@ import (
 )
 
 type OnnxEmbeddings struct {
-	sessionPool chan *ort.DynamicAdvancedSession
-	tokenizer   *tokenizer.Tokenizer
+	session   *ort.DynamicAdvancedSession
+	tokenizer *tokenizer.Tokenizer
+	mu        sync.Mutex
 }
 
 // NewOnnxEmbeddings initializes a new OnnxEmbeddings instance with the given model and tokenizer paths.
@@ -28,30 +30,22 @@ func NewOnnxEmbeddings(modelPath, tokenizerPath string, poolsNum int) (*OnnxEmbe
 		return nil, fmt.Errorf("failed to initialize onnx: %v", err)
 	}
 
-	sessionPool := make(chan *ort.DynamicAdvancedSession, poolsNum)
 	inputNames := []string{"input_ids", "token_type_ids", "attention_mask"}
 	outputNames := []string{"last_hidden_state"}
-	for i := 0; i < poolsNum; i++ {
-		session, err := ort.NewDynamicAdvancedSession(
-			modelPath,
-			inputNames,
-			outputNames,
-			nil,
-		)
-		if err != nil {
-			close(sessionPool)
-			for s := range sessionPool {
-				s.Destroy()
-			}
-			return nil, fmt.Errorf("failed to load ONNX model %d: %v", i, err)
-		}
 
-		sessionPool <- session
+	session, err := ort.NewDynamicAdvancedSession(
+		modelPath,
+		inputNames,
+		outputNames,
+		nil,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("failed to load ONNX model: %v", err)
 	}
 
 	return &OnnxEmbeddings{
-		sessionPool: sessionPool,
-		tokenizer:   tk,
+		session:   session,
+		tokenizer: tk,
 	}, nil
 }
 
@@ -79,12 +73,8 @@ func (oe *OnnxEmbeddings) BatchGenerateEmbeddings(ctx context.Context, texts []s
 	return out, nil
 }
 func (oe *OnnxEmbeddings) Close() error {
-	// Drain and destroy all sessions from pool
-	close(oe.sessionPool)
-	for session := range oe.sessionPool {
-		if err := session.Destroy(); err != nil {
-			return fmt.Errorf("failed to destroy session: %v", err)
-		}
+	if err := oe.session.Destroy(); err != nil {
+		return fmt.Errorf("failed to destroy session: %v", err)
 	}
 
 	if err := ort.DestroyEnvironment(); err != nil {
@@ -134,76 +124,79 @@ func (oe *OnnxEmbeddings) getEmbedding(ctx context.Context, tok *models.Tokenize
 	select {
 	case <-ctx.Done():
 		return nil, ctx.Err()
-	case session := <-oe.sessionPool:
-		defer func() { oe.sessionPool <- session }()
-		seqLen := len(tok.InputIDs)
-		if seqLen == 0 {
-			return nil, fmt.Errorf("no tokens")
-		}
-
-		const hiddenSize = int64(384)
-
-		outputTensor, err := ort.NewEmptyTensor[float32](ort.NewShape(1, int64(seqLen), hiddenSize))
-		if err != nil {
-			return nil, fmt.Errorf("failed to allocate output tensor: %v", err)
-		}
-		defer outputTensor.Destroy()
-
-		ids, err := makeTensor(tok.InputIDs)
-		if err != nil {
-			return nil, err
-		}
-		defer ids.Destroy()
-
-		types, err := makeTensor(tok.TokenTypeIDs)
-		if err != nil {
-			return nil, err
-		}
-		defer types.Destroy()
-
-		mask, err := makeTensor(tok.AttentionMask)
-		if err != nil {
-			return nil, err
-		}
-		defer mask.Destroy()
-
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		default:
-		}
-
-		if err := session.Run([]ort.Value{ids, types, mask}, []ort.Value{outputTensor}); err != nil {
-			return nil, fmt.Errorf("failed to run ONNX model: %v", err)
-		}
-
-		raw := outputTensor.GetData() // shape [1, seqLen, hidden]
-		embed := make([]float32, hiddenSize)
-
-		var used int64
-
-		for i := 0; i < seqLen; i++ {
-			if tok.AttentionMask[i] == 0 {
-				continue
-			}
-			used++
-			base := i * int(hiddenSize)
-
-			for j := int64(0); j < hiddenSize; j++ {
-				embed[j] += raw[base+int(j)]
-			}
-		}
-		if used == 0 {
-			return nil, fmt.Errorf("no valid tokens after masking")
-		}
-
-		scale := 1.0 / float32(used)
-		for j := range embed {
-			embed[j] *= scale
-		}
-
-		return embed, nil
+	default:
 	}
+
+	oe.mu.Lock()
+	defer oe.mu.Unlock()
+
+	seqLen := len(tok.InputIDs)
+	if seqLen == 0 {
+		return nil, fmt.Errorf("no tokens")
+	}
+
+	const hiddenSize = int64(384)
+
+	outputTensor, err := ort.NewEmptyTensor[float32](ort.NewShape(1, int64(seqLen), hiddenSize))
+	if err != nil {
+		return nil, fmt.Errorf("failed to allocate output tensor: %v", err)
+	}
+	defer outputTensor.Destroy()
+
+	ids, err := makeTensor(tok.InputIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer ids.Destroy()
+
+	types, err := makeTensor(tok.TokenTypeIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer types.Destroy()
+
+	mask, err := makeTensor(tok.AttentionMask)
+	if err != nil {
+		return nil, err
+	}
+	defer mask.Destroy()
+
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	default:
+	}
+
+	if err := oe.session.Run([]ort.Value{ids, types, mask}, []ort.Value{outputTensor}); err != nil {
+		return nil, fmt.Errorf("failed to run ONNX model: %v", err)
+	}
+
+	raw := outputTensor.GetData() // shape [1, seqLen, hidden]
+	embed := make([]float32, hiddenSize)
+
+	var used int64
+
+	for i := 0; i < seqLen; i++ {
+		if tok.AttentionMask[i] == 0 {
+			continue
+		}
+		used++
+		base := i * int(hiddenSize)
+
+		for j := int64(0); j < hiddenSize; j++ {
+			embed[j] += raw[base+int(j)]
+		}
+	}
+	if used == 0 {
+		return nil, fmt.Errorf("no valid tokens after masking")
+	}
+
+	scale := 1.0 / float32(used)
+	for j := range embed {
+		embed[j] *= scale
+	}
+
+	return embed, nil
 }
 
 // makeTensor creates an ONNX tensor from a slice of uint32 values.
