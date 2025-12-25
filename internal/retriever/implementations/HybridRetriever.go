@@ -1,4 +1,4 @@
-package retriever
+package implementations
 
 import (
 	"context"
@@ -9,12 +9,12 @@ import (
 )
 
 type HybridRetriever struct {
-	VectorRetriever  VectorRetriever
-	KeywordRetriever KeywordRetriever
+	VectorRetriever  *VectorRetriever
+	KeywordRetriever *KeywordRetriever
 	K                float64 // RRF parameter
 }
 
-func NewHybridRetriever(vr VectorRetriever, kr KeywordRetriever, k float64) *HybridRetriever {
+func NewHybridRetriever(vr *VectorRetriever, kr *KeywordRetriever, k float64) *HybridRetriever {
 	return &HybridRetriever{
 		VectorRetriever:  vr,
 		KeywordRetriever: kr,
@@ -22,14 +22,14 @@ func NewHybridRetriever(vr VectorRetriever, kr KeywordRetriever, k float64) *Hyb
 	}
 }
 
-func (hr *HybridRetriever) Retrieve(ctx context.Context, queryString string, queryVector []float32, topK int) ([]models.SearchResult, error) {
+func (hr *HybridRetriever) Retrieve(ctx context.Context, query string, topK int) ([]models.SearchResult, error) {
 
-	semanticDocs, err := hr.VectorRetriever.Retrieve(ctx, queryVector, topK)
+	semanticDocs, err := hr.VectorRetriever.Retrieve(ctx, query, topK)
 	if err != nil {
 		return nil, fmt.Errorf("[HybridRetriever] retrieve error: %w", err)
 	}
 
-	keywordDocs, err := hr.KeywordRetriever.Retrieve(ctx, queryString, topK)
+	keywordDocs, err := hr.KeywordRetriever.Retrieve(ctx, query, topK)
 	if err != nil {
 		return nil, fmt.Errorf("[HybridRetriever] retrieve error: %w", err)
 	}
@@ -77,4 +77,18 @@ func (hr *HybridRetriever) Retrieve(ctx context.Context, queryString string, que
 	}
 
 	return results, nil
+}
+
+func (hr *HybridRetriever) Close(ctx context.Context) error {
+	err := hr.VectorRetriever.Close(ctx)
+	if err != nil {
+		return fmt.Errorf("[HybridRetriever] error close vector retriever: %w", err)
+	}
+
+	err = hr.KeywordRetriever.Close(ctx)
+	if err != nil {
+		return fmt.Errorf("[HybridRetriever] error close keyword retriever: %w", err)
+	}
+
+	return nil
 }
