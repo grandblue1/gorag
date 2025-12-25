@@ -6,11 +6,16 @@ import (
 	"strconv"
 
 	"github.com/grandblue1/gorag/api"
+	augmenterFactory "github.com/grandblue1/gorag/internal/augmenter/factory"
 	chunker "github.com/grandblue1/gorag/internal/chunker/implementations"
+	embeddingBase "github.com/grandblue1/gorag/internal/embedding/base"
 	embeddingFactory "github.com/grandblue1/gorag/internal/embedding/factory"
+	indexerFactory "github.com/grandblue1/gorag/internal/indexer/factory"
 	llmFactory "github.com/grandblue1/gorag/internal/llm/factory"
 	"github.com/grandblue1/gorag/internal/rag"
-	"github.com/grandblue1/gorag/internal/vectordb/implementations"
+	retrieverFactory "github.com/grandblue1/gorag/internal/retriever/factory"
+	vectordbBase "github.com/grandblue1/gorag/internal/vectordb/base"
+	vectordbFactory "github.com/grandblue1/gorag/internal/vectordb/factory"
 	"github.com/joho/godotenv"
 )
 
@@ -31,21 +36,44 @@ func main() {
 		log.Fatalf("Failed to initialize embedding service: %v", err)
 	}
 
-	// Create LLM Inference Service
-	infFactory := llmFactory.GetFactory()
-	llmConfig := buildLLMConfig()
+	// Create Vector Database using factory
+	vdbFactory := vectordbFactory.GetFactory()
+	vdbConfig := buildVectorDBConfig()
 
-	infService, err := infFactory.Create(llmConfig)
-	if err != nil {
-		log.Fatalf("Failed to initialize LLM inference service: %v", err)
-	}
-
-	vectorDB, err := implementations.NewQDrantClient(os.Getenv("QDRANT_URL"), os.Getenv("COLLECTION_NAME"))
+	vectorDB, err := vdbFactory.Create(vdbConfig)
 	if err != nil {
 		log.Fatalf("Failed to initialize vector database: %v", err)
 	}
 
-	ragPipeline := rag.NewRagPipeline(embService, infService, vectorDB, 5)
+	// Create Retriever Service
+	retFactory := retrieverFactory.GetFactory()
+	retConfig := buildRetrieverConfig(embService, vectorDB)
+
+	retriever, err := retFactory.Create(retConfig)
+	if err != nil {
+		log.Fatalf("Failed to initialize retriever service: %v", err)
+	}
+
+	// Create Augmenter Service
+	augFactory := augmenterFactory.GetFactory()
+	augConfig := buildAugmenterConfig()
+
+	augmenter, err := augFactory.Create(augConfig)
+	if err != nil {
+		log.Fatalf("Failed to initialize augmenter service: %v", err)
+	}
+
+	// Create LLM Inference Service (Generator)
+	infFactory := llmFactory.GetFactory()
+	llmConfig := buildLLMConfig()
+
+	generator, err := infFactory.Create(llmConfig)
+	if err != nil {
+		log.Fatalf("Failed to initialize LLM inference service: %v", err)
+	}
+
+	// Create RAG Pipeline with three abstractions
+	ragPipeline := rag.NewRagPipeline(retriever, augmenter, generator, 5)
 	textSplitter := chunker.NewTextSplitter(500, 50)
 
 	server := api.NewServer(ragPipeline, embService, vectorDB, textSplitter)
@@ -149,4 +177,83 @@ func buildLLMConfig() llmFactory.Config {
 	}
 
 	return llmConfig
+}
+
+func buildRetrieverConfig(embService embeddingBase.EmbeddingService, vectorDB vectordbBase.VectorDBService) retrieverFactory.Config {
+	retrieverType := os.Getenv("RETRIEVER_TYPE")
+	if retrieverType == "" {
+		retrieverType = "vector"
+	}
+
+	builder := retrieverFactory.NewConfigBuilder().
+		SetServiceType(retrieverType)
+
+	// Add embedding service and vector DB for vector and hybrid retrievers
+	if retrieverType == "vector" || retrieverType == "hybrid" {
+		builder.SetEmbeddingService(embService).
+			SetVectordbService(vectorDB)
+	}
+
+	// Add indexer service for keyword and hybrid retrievers
+	if retrieverType == "keyword" || retrieverType == "hybrid" {
+		indexerConfig := buildIndexerConfig()
+		idxFactory := indexerFactory.GetFactory()
+		indexer, err := idxFactory.Create(indexerConfig)
+		if err != nil {
+			log.Fatalf("Failed to create indexer service for retriever: %v", err)
+		}
+
+		builder.SetIndexerService(indexer)
+	}
+
+	// Set RRF K parameter for hybrid retriever
+	if retrieverType == "hybrid" {
+		k := 60.0
+		if kStr := os.Getenv("RETRIEVER_RRF_K"); kStr != "" {
+			if parsedK, err := strconv.ParseFloat(kStr, 64); err == nil {
+				k = parsedK
+			}
+		}
+		builder.SetK(k)
+	}
+
+	return builder.Build()
+}
+
+func buildIndexerConfig() indexerFactory.Config {
+	return indexerFactory.NewConfigBuilder("elasticsearch").
+		WithAddress(os.Getenv("ELASTICSEARCH_URL")).
+		WithUsername(os.Getenv("ELASTICSEARCH_USERNAME")).
+		WithPassword(os.Getenv("ELASTICSEARCH_PASSWORD")).
+		WithIndex(os.Getenv("ELASTICSEARCH_INDEX")).
+		Build()
+}
+
+func buildAugmenterConfig() augmenterFactory.Config {
+	augmenterType := os.Getenv("AUGMENTER_TYPE")
+	if augmenterType == "" {
+		augmenterType = "basic"
+	}
+
+	builder := augmenterFactory.NewConfigBuilder().
+		ServiceType(augmenterType)
+
+	// Allow custom system prompt if provided
+	if systemPrompt := os.Getenv("AUGMENTER_SYSTEM_PROMPT"); systemPrompt != "" {
+		builder.SystemPrompt(systemPrompt)
+	}
+
+	return builder.Build()
+}
+
+func buildVectorDBConfig() vectordbFactory.Config {
+	vectorDBType := os.Getenv("VECTORDB_TYPE")
+	if vectorDBType == "" {
+		vectorDBType = "qdrant"
+	}
+
+	return vectordbFactory.NewConfigBuilder(vectorDBType).
+		WithAddress(os.Getenv("QDRANT_URL")).
+		WithCollectionName(os.Getenv("COLLECTION_NAME")).
+		Build()
 }

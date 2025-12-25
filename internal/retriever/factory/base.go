@@ -14,7 +14,7 @@ type Config struct {
 	ServiceType string
 
 	embeddingService embedding.EmbeddingService
-	vectordbService  vectordb.VectorDBInterface
+	vectordbService  vectordb.VectorDBService
 
 	indexerService indexer.IndexerService
 

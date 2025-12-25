@@ -8,20 +8,20 @@ import (
 
 	"github.com/gofiber/fiber/v2"
 	chunker "github.com/grandblue1/gorag/internal/chunker/implementations"
-	"github.com/grandblue1/gorag/internal/embedding/base"
+	embeddingBase "github.com/grandblue1/gorag/internal/embedding/base"
 	"github.com/grandblue1/gorag/internal/rag"
-	"github.com/grandblue1/gorag/internal/vectordb/implementations"
+	vectordbBase "github.com/grandblue1/gorag/internal/vectordb/base"
 	"github.com/grandblue1/gorag/pkg/models"
 )
 
 type Server struct {
 	ragPipeline *rag.RAGPipeline
-	embService  base.EmbeddingService
-	vectorDB    *implementations.QDrantClient
+	embService  embeddingBase.EmbeddingService
+	vectorDB    vectordbBase.VectorDBService
 	chunker     *chunker.TextSplitter
 }
 
-func NewServer(rp *rag.RAGPipeline, emb base.EmbeddingService, vdb *implementations.QDrantClient, splitter *chunker.TextSplitter) *Server {
+func NewServer(rp *rag.RAGPipeline, emb embeddingBase.EmbeddingService, vdb vectordbBase.VectorDBService, splitter *chunker.TextSplitter) *Server {
 	return &Server{
 		ragPipeline: rp,
 		embService:  emb,

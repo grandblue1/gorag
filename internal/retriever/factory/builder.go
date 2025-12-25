@@ -22,7 +22,7 @@ func (b *ConfigBuilder) SetServiceType(retrieverType string) *ConfigBuilder {
 	return b
 }
 
-func (b *ConfigBuilder) SetVectordbService(vdbService vectordb.VectorDBInterface) *ConfigBuilder {
+func (b *ConfigBuilder) SetVectordbService(vdbService vectordb.VectorDBService) *ConfigBuilder {
 	b.cfg.vectordbService = vdbService
 	return b
 }

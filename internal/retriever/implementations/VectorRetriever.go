@@ -10,12 +10,12 @@ import (
 )
 
 type VectorRetriever struct {
-	db  vectordbBase.VectorDBInterface
+	db  vectordbBase.VectorDBService
 	emb embeddingBase.EmbeddingService
 }
 
-// NewVectorRetriever creates a new VectorRetriever with the given VectorDBInterface.
-func NewVectorRetriever(db vectordbBase.VectorDBInterface, emb embeddingBase.EmbeddingService) *VectorRetriever {
+// NewVectorRetriever creates a new VectorRetriever with the given VectorDBService.
+func NewVectorRetriever(db vectordbBase.VectorDBService, emb embeddingBase.EmbeddingService) *VectorRetriever {
 	return &VectorRetriever{db: db, emb: emb}
 }
 

@@ -4,7 +4,7 @@ type ConfigBuilder struct {
 	config Config
 }
 
-func newConfigBuilder(serviceType string) *ConfigBuilder {
+func NewConfigBuilder(serviceType string) *ConfigBuilder {
 	return &ConfigBuilder{
 		config: Config{
 			ServiceType: serviceType,
