@@ -124,14 +124,21 @@ func (q *QDrantClient) UpsertDocuments(ctx context.Context, docs []models.Docume
 	return nil
 }
 
-func (q *QDrantClient) Search(ctx context.Context, queryVector []float32, topK int) ([]models.SearchResult, error) {
-	// Create SearchPoints request
-	resp, err := q.client.Search(ctx, &pb.SearchPoints{
+func (q *QDrantClient) Search(ctx context.Context, queryVector []float32, topK int, scoreThreshold float32) ([]models.SearchResult, error) {
+	// Create SearchPoints request with score threshold
+	searchRequest := &pb.SearchPoints{
 		CollectionName: q.collectionName,
 		Vector:         queryVector,
 		Limit:          uint64(topK),
 		WithPayload:    &pb.WithPayloadSelector{SelectorOptions: &pb.WithPayloadSelector_Enable{Enable: true}},
-	})
+	}
+
+	// Add score threshold if specified (> 0)
+	if scoreThreshold > 0 {
+		searchRequest.ScoreThreshold = &scoreThreshold
+	}
+
+	resp, err := q.client.Search(ctx, searchRequest)
 	if err != nil {
 		return nil, fmt.Errorf("failed to search points: %v", err)
 	}

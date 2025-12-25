@@ -12,8 +12,9 @@ type ConfigBuilder struct {
 
 func NewConfigBuilder() *ConfigBuilder {
 	return &ConfigBuilder{cfg: &Config{
-		ServiceType: "vector",
-		K:           60.0,
+		ServiceType:    "vector",
+		K:              60.0,
+		ScoreThreshold: 0.3, // Default minimum similarity threshold (30%)
 	}}
 }
 
@@ -39,6 +40,11 @@ func (b *ConfigBuilder) SetEmbeddingService(embService embedding.EmbeddingServic
 
 func (b *ConfigBuilder) SetK(k float64) *ConfigBuilder {
 	b.cfg.K = k
+	return b
+}
+
+func (b *ConfigBuilder) SetScoreThreshold(threshold float32) *ConfigBuilder {
+	b.cfg.ScoreThreshold = threshold
 	return b
 }
 

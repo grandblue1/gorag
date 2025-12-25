@@ -18,7 +18,8 @@ type Config struct {
 
 	indexerService indexer.IndexerService
 
-	K float64 // RRF parameter
+	K              float64 // RRF parameter for hybrid retriever
+	ScoreThreshold float32 // Minimum similarity score threshold for vector search
 }
 
 type RetrieverFactory struct {

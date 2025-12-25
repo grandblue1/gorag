@@ -210,6 +210,17 @@ func buildRetrieverConfig(embService embeddingBase.EmbeddingService, vectorDB ve
 		builder.SetK(k)
 	}
 
+	// Set score threshold for vector/hybrid retrievers
+	if retrieverType == "vector" || retrieverType == "hybrid" {
+		scoreThreshold := float32(0.3) // Default 30% similarity
+		if thresholdStr := os.Getenv("RETRIEVER_SCORE_THRESHOLD"); thresholdStr != "" {
+			if parsedThreshold, err := strconv.ParseFloat(thresholdStr, 32); err == nil {
+				scoreThreshold = float32(parsedThreshold)
+			}
+		}
+		builder.SetScoreThreshold(scoreThreshold)
+	}
+
 	return builder.Build()
 }
 

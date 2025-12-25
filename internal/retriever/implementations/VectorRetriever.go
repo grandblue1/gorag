@@ -10,13 +10,18 @@ import (
 )
 
 type VectorRetriever struct {
-	db  vectordbBase.VectorDBService
-	emb embeddingBase.EmbeddingService
+	db             vectordbBase.VectorDBService
+	emb            embeddingBase.EmbeddingService
+	scoreThreshold float32
 }
 
 // NewVectorRetriever creates a new VectorRetriever with the given VectorDBService.
-func NewVectorRetriever(db vectordbBase.VectorDBService, emb embeddingBase.EmbeddingService) *VectorRetriever {
-	return &VectorRetriever{db: db, emb: emb}
+func NewVectorRetriever(db vectordbBase.VectorDBService, emb embeddingBase.EmbeddingService, scoreThreshold float32) *VectorRetriever {
+	return &VectorRetriever{
+		db:             db,
+		emb:            emb,
+		scoreThreshold: scoreThreshold,
+	}
 }
 
 // Retrieve retrieves the topK most similar vectors to the given query vector.
@@ -25,7 +30,7 @@ func (vr *VectorRetriever) Retrieve(ctx context.Context, query string, topK int)
 	if err != nil {
 		return nil, err
 	}
-	return vr.db.Search(ctx, queryVector, topK)
+	return vr.db.Search(ctx, queryVector, topK, vr.scoreThreshold)
 }
 
 // Close closes the underlying vector database connection.
