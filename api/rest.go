@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/gofiber/fiber/v2"
-	"github.com/grandblue1/gorag/internal/chunker"
+	chunker "github.com/grandblue1/gorag/internal/chunker/implementations"
 	"github.com/grandblue1/gorag/internal/embedding/base"
 	"github.com/grandblue1/gorag/internal/rag"
 	"github.com/grandblue1/gorag/internal/vectordb/implementations"

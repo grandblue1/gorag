@@ -6,7 +6,7 @@ import (
 	"strconv"
 
 	"github.com/grandblue1/gorag/api"
-	"github.com/grandblue1/gorag/internal/chunker"
+	chunker "github.com/grandblue1/gorag/internal/chunker/implementations"
 	embeddingFactory "github.com/grandblue1/gorag/internal/embedding/factory"
 	llmFactory "github.com/grandblue1/gorag/internal/llm/factory"
 	"github.com/grandblue1/gorag/internal/rag"
