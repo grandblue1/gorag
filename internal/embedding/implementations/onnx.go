@@ -18,7 +18,7 @@ type OnnxEmbeddings struct {
 }
 
 // NewOnnxEmbeddings initializes a new OnnxEmbeddings instance with the given model and tokenizer paths.
-func NewOnnxEmbeddings(modelPath, tokenizerPath string, poolsNum int) (*OnnxEmbeddings, error) {
+func NewOnnxEmbeddings(modelPath, tokenizerPath string) (*OnnxEmbeddings, error) {
 	tk, err := pretrained.FromFile(tokenizerPath)
 	if err != nil {
 		return nil, fmt.Errorf("failed to load tokenizer: %v", err)

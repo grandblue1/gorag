@@ -15,7 +15,6 @@ type Config struct {
 	// ONNX specific
 	ModelPath     string
 	TokenizerPath string
-	PoolSize      int
 }
 
 // ConfigBuilder provides a fluent interface for building EmbeddingConfig
@@ -65,12 +64,6 @@ func (cb *ConfigBuilder) WithModelPath(modelPath string) *ConfigBuilder {
 // WithTokenizerPath sets the tokenizer path (for ONNX)
 func (cb *ConfigBuilder) WithTokenizerPath(tokenizerPath string) *ConfigBuilder {
 	cb.config.TokenizerPath = tokenizerPath
-	return cb
-}
-
-// WithPoolSize sets the pool size (for ONNX)
-func (cb *ConfigBuilder) WithPoolSize(poolSize int) *ConfigBuilder {
-	cb.config.PoolSize = poolSize
 	return cb
 }
 

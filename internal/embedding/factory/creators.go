@@ -41,13 +41,9 @@ func createOnnxEmbedding(config Config) (base.EmbeddingService, error) {
 	if config.TokenizerPath == "" {
 		return nil, fmt.Errorf("TokenizerPath is required for ONNX embedding service")
 	}
-	if config.PoolSize <= 0 {
-		config.PoolSize = 1 // default pool size
-	}
 
 	return implementations.NewOnnxEmbeddings(
 		config.ModelPath,
 		config.TokenizerPath,
-		config.PoolSize,
 	)
 }

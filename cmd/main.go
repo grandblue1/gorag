@@ -121,16 +121,9 @@ func buildEmbeddingConfig() embeddingFactory.Config {
 		if tokenizerPath == "" {
 			tokenizerPath = "../onnx/embedding_model/tokenizer.json"
 		}
-		poolSize := 2
-		if ps := os.Getenv("ONNX_POOL_SIZE"); ps != "" {
-			if p, err := strconv.Atoi(ps); err == nil {
-				poolSize = p
-			}
-		}
 		embConfig = embeddingFactory.NewConfigBuilder("onnx").
 			WithModelPath(modelPath).
 			WithTokenizerPath(tokenizerPath).
-			WithPoolSize(poolSize).
 			Build()
 	default:
 		log.Fatalf("Unknown embedding service type: %s", embeddingType)
