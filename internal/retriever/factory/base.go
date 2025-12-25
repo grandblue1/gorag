@@ -16,7 +16,7 @@ type Config struct {
 	embeddingService embedding.EmbeddingService
 	vectordbService  vectordb.VectorDBInterface
 
-	dbService db.ElasticSearchDB
+	dbService *db.ElasticSearchDB
 
 	K float64 // RRF parameter
 }
@@ -26,6 +26,7 @@ type FactoryInterface interface {
 	Register(serviceType string, creator RetrieverCreator)
 	UnRegister(serviceType string)
 	IsRegistered(serviceType string) bool
+	GetRegisteredTypes() []string
 	registerDefaults()
 }
 
@@ -73,7 +74,7 @@ func (f *Factory) Create(config Config) (base.RetrieverService, error) {
 	creator, exists := f.creators[config.ServiceType]
 	f.mu.Unlock()
 	if !exists {
-		return nil, fmt.Errorf("[RetrieverFactor] factory service type %s does not exist", config.ServiceType)
+		return nil, fmt.Errorf("[RetrieverFactory] factory service type %s does not exist", config.ServiceType)
 	}
 
 	return creator(config)

@@ -9,11 +9,10 @@ import (
 )
 
 type KeywordRetriever struct {
-	client db.ElasticSearchDB
+	client *db.ElasticSearchDB
 }
 
-// NewKeywordRetriever creates a new KeywordRetriever with the given ElasticSearchDB client.
-func NewKeywordRetriever(client db.ElasticSearchDB) *KeywordRetriever {
+func NewKeywordRetriever(client *db.ElasticSearchDB) *KeywordRetriever {
 	return &KeywordRetriever{client: client}
 }
 

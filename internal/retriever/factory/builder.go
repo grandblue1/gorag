@@ -27,7 +27,7 @@ func (b *ConfigBuilder) SetVectordbService(vdbService vectordb.VectorDBInterface
 	return b
 }
 
-func (b *ConfigBuilder) SetDbService(dbService db.ElasticSearchDB) *ConfigBuilder {
+func (b *ConfigBuilder) SetDbService(dbService *db.ElasticSearchDB) *ConfigBuilder {
 	b.cfg.dbService = dbService
 	return b
 }
@@ -42,6 +42,6 @@ func (b *ConfigBuilder) SetK(k float64) *ConfigBuilder {
 	return b
 }
 
-func (b *ConfigBuilder) Build() *Config {
-	return b.cfg
+func (b *ConfigBuilder) Build() Config {
+	return *b.cfg
 }
