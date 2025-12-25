@@ -1,4 +1,4 @@
-package loader
+package implementations
 
 import (
 	"context"
@@ -17,7 +17,7 @@ func NewElasticLoader(indexer indexerBase.IndexerService) *ElasticLoader {
 	}
 }
 
-func (el *ElasticLoader) UpsertDocuments(ctx context.Context, docs []models.Document) error {
+func (el *ElasticLoader) IndexDocuments(ctx context.Context, docs []models.Document) error {
 	return el.indexer.IndexDocumentsBatched(ctx, docs)
 }
 

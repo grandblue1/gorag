@@ -4,13 +4,19 @@ type ConfigBuilder struct {
 	config Config
 }
 
-func NewConfigBuilder() *ConfigBuilder {
+func NewConfigBuilder(ServiceType string) *ConfigBuilder {
 	return &ConfigBuilder{
 		config: Config{
+			ServiceType:  ServiceType,
 			ChunkSize:    800,
 			ChunkOverlap: 200,
 		},
 	}
+}
+
+func (cb *ConfigBuilder) SetServiceType(serviceType string) *ConfigBuilder {
+	cb.config.ServiceType = serviceType
+	return cb
 }
 
 func (cb *ConfigBuilder) SetChunkSize(size int) *ConfigBuilder {
