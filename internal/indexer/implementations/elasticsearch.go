@@ -1,4 +1,4 @@
-package db
+package implementations
 
 import (
 	"bytes"
@@ -20,13 +20,13 @@ import (
 	"github.com/grandblue1/gorag/pkg/models"
 )
 
-type ElasticSearchDB struct {
+type ElasticSearchIndexer struct {
 	client      *elasticsearch.TypedClient
 	bulkIndexer esutil.BulkIndexer
 	index       string
 }
 
-func NewElasticSearchDB(address, username, password, indexName string) (*ElasticSearchDB, error) {
+func NewElasticSearchIndexer(address, username, password, indexName string) (*ElasticSearchIndexer, error) {
 	cfg := elasticsearch.Config{
 		Addresses: []string{
 			address,
@@ -60,7 +60,7 @@ func NewElasticSearchDB(address, username, password, indexName string) (*Elastic
 	}
 
 	// Ensure the index exists
-	esDB := &ElasticSearchDB{client: esClient, bulkIndexer: bi, index: indexName}
+	esDB := &ElasticSearchIndexer{client: esClient, bulkIndexer: bi, index: indexName}
 	if err := esDB.ensureIndex(); err != nil {
 		return nil, err
 	}
@@ -68,7 +68,7 @@ func NewElasticSearchDB(address, username, password, indexName string) (*Elastic
 	return esDB, nil
 }
 
-func (es *ElasticSearchDB) ensureIndex() error {
+func (es *ElasticSearchIndexer) ensureIndex() error {
 	exists, err := es.client.Indices.Exists(es.index).Do(context.Background())
 	if err != nil {
 		return fmt.Errorf("[ElasticSearch] failed to check if index exists: %w", err)
@@ -85,7 +85,7 @@ func (es *ElasticSearchDB) ensureIndex() error {
 	return nil
 }
 
-func (es *ElasticSearchDB) IndexingDocument(ctx context.Context, docs []models.Document) error {
+func (es *ElasticSearchIndexer) IndexDocument(ctx context.Context, docs []models.Document) error {
 	for _, doc := range docs {
 		_, err := es.client.Index(es.index).Id(doc.ID).Request(doc).Do(ctx)
 		if err != nil {
@@ -95,7 +95,7 @@ func (es *ElasticSearchDB) IndexingDocument(ctx context.Context, docs []models.D
 
 	return nil
 }
-func (es *ElasticSearchDB) IndexingDocumentsBatched(ctx context.Context, docs []models.Document) error {
+func (es *ElasticSearchIndexer) IndexDocumentsBatched(ctx context.Context, docs []models.Document) error {
 	var countSuccessful uint64
 	for _, doc := range docs {
 		data, err := json.Marshal(doc)
@@ -125,7 +125,7 @@ func (es *ElasticSearchDB) IndexingDocumentsBatched(ctx context.Context, docs []
 	return nil
 }
 
-func (es *ElasticSearchDB) Search(ctx context.Context, query string, topK int) ([]models.SearchResult, error) {
+func (es *ElasticSearchIndexer) Search(ctx context.Context, query string, topK int) ([]models.SearchResult, error) {
 	var results []models.SearchResult
 
 	response, err := es.client.Search().Index(es.index).Request(
@@ -166,7 +166,7 @@ func (es *ElasticSearchDB) Search(ctx context.Context, query string, topK int) (
 	return results, nil
 }
 
-func (es *ElasticSearchDB) Close(ctx context.Context) error {
+func (es *ElasticSearchIndexer) Close(ctx context.Context) error {
 	err := es.client.Close(ctx)
 	if err != nil {
 		return fmt.Errorf("[ElasticSearch] failed to close client: %w", err)

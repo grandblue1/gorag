@@ -3,8 +3,8 @@ package factory
 import (
 	"sync"
 
-	db "github.com/grandblue1/gorag/internal/db"
 	embedding "github.com/grandblue1/gorag/internal/embedding/base"
+	indexer "github.com/grandblue1/gorag/internal/indexer/base"
 	"github.com/grandblue1/gorag/internal/retriever/base"
 	vectordb "github.com/grandblue1/gorag/internal/vectordb/base"
 	baseFactory "github.com/grandblue1/gorag/pkg/factory"
@@ -16,7 +16,7 @@ type Config struct {
 	embeddingService embedding.EmbeddingService
 	vectordbService  vectordb.VectorDBInterface
 
-	dbService *db.ElasticSearchDB
+	indexerService indexer.IndexerService
 
 	K float64 // RRF parameter
 }

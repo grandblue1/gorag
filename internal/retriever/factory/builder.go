@@ -1,8 +1,8 @@
 package factory
 
 import (
-	"github.com/grandblue1/gorag/internal/db"
 	embedding "github.com/grandblue1/gorag/internal/embedding/base"
+	indexer "github.com/grandblue1/gorag/internal/indexer/base"
 	vectordb "github.com/grandblue1/gorag/internal/vectordb/base"
 )
 
@@ -27,8 +27,8 @@ func (b *ConfigBuilder) SetVectordbService(vdbService vectordb.VectorDBInterface
 	return b
 }
 
-func (b *ConfigBuilder) SetDbService(dbService *db.ElasticSearchDB) *ConfigBuilder {
-	b.cfg.dbService = dbService
+func (b *ConfigBuilder) SetIndexerService(indexerService indexer.IndexerService) *ConfigBuilder {
+	b.cfg.indexerService = indexerService
 	return b
 }
 

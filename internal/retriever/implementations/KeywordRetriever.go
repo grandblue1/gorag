@@ -4,28 +4,27 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/grandblue1/gorag/internal/db"
+	indexerBase "github.com/grandblue1/gorag/internal/indexer/base"
 	"github.com/grandblue1/gorag/pkg/models"
 )
 
 type KeywordRetriever struct {
-	client *db.ElasticSearchDB
+	indexer indexerBase.IndexerService
 }
 
-func NewKeywordRetriever(client *db.ElasticSearchDB) *KeywordRetriever {
-	return &KeywordRetriever{client: client}
+func NewKeywordRetriever(indexer indexerBase.IndexerService) *KeywordRetriever {
+	return &KeywordRetriever{indexer: indexer}
 }
 
 // Retrieve retrieves the topK most relevant documents to the given query.
 func (kr *KeywordRetriever) Retrieve(ctx context.Context, query string, topK int) ([]models.SearchResult, error) {
-	return kr.client.Search(ctx, query, topK)
+	return kr.indexer.Search(ctx, query, topK)
 }
 
-// Close closes the underlying ElasticSearchDB connection.
 func (kr *KeywordRetriever) Close(ctx context.Context) error {
-	err := kr.client.Close(ctx)
+	err := kr.indexer.Close(ctx)
 	if err != nil {
-		return fmt.Errorf("[KeywordRetriever] error close ElasticSearch client: %w", err)
+		return fmt.Errorf("[KeywordRetriever] error closing indexer: %w", err)
 	}
 
 	return nil

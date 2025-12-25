@@ -20,10 +20,10 @@ func createNewVectorRetriever(cfg Config) (base.RetrieverService, error) {
 
 // createNewKeywordRetriever creates a new KeywordRetriever instance.
 func createNewKeywordRetriever(cfg Config) (base.RetrieverService, error) {
-	if cfg.dbService == nil {
-		return nil, fmt.Errorf("dbService is required for KeywordRetriever")
+	if cfg.indexerService == nil {
+		return nil, fmt.Errorf("indexerService is required for KeywordRetriever")
 	}
-	return implementations.NewKeywordRetriever(cfg.dbService), nil
+	return implementations.NewKeywordRetriever(cfg.indexerService), nil
 }
 
 // createNewHybridRetriever creates a new HybridRetriever instance.
@@ -34,12 +34,12 @@ func createNewHybridRetriever(cfg Config) (base.RetrieverService, error) {
 	if cfg.embeddingService == nil {
 		return nil, fmt.Errorf("embeddingService is required for HybridRetriever")
 	}
-	if cfg.dbService == nil {
-		return nil, fmt.Errorf("dbService is required for HybridRetriever")
+	if cfg.indexerService == nil {
+		return nil, fmt.Errorf("indexerService is required for HybridRetriever")
 	}
 
 	vectorRetriever := implementations.NewVectorRetriever(cfg.vectordbService, cfg.embeddingService)
-	keywordRetriever := implementations.NewKeywordRetriever(cfg.dbService)
+	keywordRetriever := implementations.NewKeywordRetriever(cfg.indexerService)
 
 	return implementations.NewHybridRetriever(vectorRetriever, keywordRetriever, cfg.K), nil
 }
