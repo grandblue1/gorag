@@ -7,8 +7,6 @@ import (
 	"github.com/grandblue1/gorag/internal/embedding/implementations"
 )
 
-type EmbeddingCreator func(config Config) (base.EmbeddingService, error)
-
 // createOpenAIEmbedding creates an OpenAI embedding service
 func createOpenAIEmbedding(config Config) (base.EmbeddingService, error) {
 	if config.APIKey == "" {

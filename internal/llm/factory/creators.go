@@ -7,8 +7,7 @@ import (
 	"github.com/grandblue1/gorag/internal/llm/implementations"
 )
 
-type InferenceCreator func(config Config) (base.InferenceService, error)
-
+// createOpenAIInference creates an OpenAI inference service
 func createOpenAIInference(config Config) (base.InferenceService, error) {
 	if config.APIKey == "" {
 		return nil, fmt.Errorf("APIKey is required for OpenAI inference service")
@@ -21,6 +20,7 @@ func createOpenAIInference(config Config) (base.InferenceService, error) {
 	return service, nil
 }
 
+// createOpenRouterInference creates an OpenRouter inference service
 func createOpenRouterInference(config Config) (base.InferenceService, error) {
 	if config.APIKey == "" {
 		return nil, fmt.Errorf("APIKey is required for OpenRouter inference service")
@@ -38,6 +38,7 @@ func createOpenRouterInference(config Config) (base.InferenceService, error) {
 	return service, nil
 }
 
+// createOllamaInference creates an Ollama inference service
 func createOllamaInference(config Config) (base.InferenceService, error) {
 	if config.Host == "" {
 		return nil, fmt.Errorf("Host is required for Ollama inference service")

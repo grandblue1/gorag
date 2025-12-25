@@ -7,8 +7,7 @@ import (
 	"github.com/grandblue1/gorag/internal/retriever/implementations"
 )
 
-type RetrieverCreator func(cfg Config) (base.RetrieverService, error)
-
+// createNewVectorRetriever creates a new VectorRetriever instance.
 func createNewVectorRetriever(cfg Config) (base.RetrieverService, error) {
 	if cfg.vectordbService == nil {
 		return nil, fmt.Errorf("vectordbService is required for VectorRetriever")
@@ -19,6 +18,7 @@ func createNewVectorRetriever(cfg Config) (base.RetrieverService, error) {
 	return implementations.NewVectorRetriever(cfg.vectordbService, cfg.embeddingService), nil
 }
 
+// createNewKeywordRetriever creates a new KeywordRetriever instance.
 func createNewKeywordRetriever(cfg Config) (base.RetrieverService, error) {
 	if cfg.dbService == nil {
 		return nil, fmt.Errorf("dbService is required for KeywordRetriever")
@@ -26,6 +26,7 @@ func createNewKeywordRetriever(cfg Config) (base.RetrieverService, error) {
 	return implementations.NewKeywordRetriever(cfg.dbService), nil
 }
 
+// createNewHybridRetriever creates a new HybridRetriever instance.
 func createNewHybridRetriever(cfg Config) (base.RetrieverService, error) {
 	if cfg.vectordbService == nil {
 		return nil, fmt.Errorf("vectordbService is required for HybridRetriever")

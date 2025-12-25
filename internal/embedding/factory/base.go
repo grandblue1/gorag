@@ -1,91 +1,37 @@
 package factory
 
 import (
-	"fmt"
 	"sync"
 
 	"github.com/grandblue1/gorag/internal/embedding/base"
+	baseFactory "github.com/grandblue1/gorag/pkg/factory"
 )
 
-type FactoryInterface interface {
-	Create(config Config) (base.EmbeddingService, error)
-	Register(serviceType string, creator EmbeddingCreator)
-	UnRegister(serviceType string)
-	IsRegistered(serviceType string) bool
-	registerDefaults()
-}
-
-type Factory struct {
-	creators map[string]EmbeddingCreator
-	mu       sync.RWMutex
+type EmbeddingFactory struct {
+	*baseFactory.Factory[base.EmbeddingService, Config]
 }
 
 var (
-	globalFactory FactoryInterface
+	globalFactory *EmbeddingFactory
 	once          sync.Once
 )
 
-func GetFactory() FactoryInterface {
+func GetFactory() *EmbeddingFactory {
 	once.Do(func() {
-		globalFactory = NewFactory()
-		globalFactory.registerDefaults() // Register default implementations
+		globalFactory = &EmbeddingFactory{
+			Factory: baseFactory.NewFactory[base.EmbeddingService, Config]("EmbeddingFactory"),
+		}
+		globalFactory.registerDefaults()
 	})
 
 	return globalFactory
 }
 
-func NewFactory() FactoryInterface {
-	return &Factory{
-		creators: make(map[string]EmbeddingCreator),
-	}
+func (f *EmbeddingFactory) Create(config Config) (base.EmbeddingService, error) {
+	return f.Factory.Create(config.ServiceType, config)
 }
 
-func (f *Factory) Register(serviceType string, creator EmbeddingCreator) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-
-	f.creators[serviceType] = creator
-}
-
-func (f *Factory) UnRegister(serviceType string) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-
-	delete(f.creators, serviceType)
-}
-
-func (f *Factory) Create(config Config) (base.EmbeddingService, error) {
-	f.mu.Lock()
-	creator, exists := f.creators[config.ServiceType]
-	f.mu.Unlock()
-	if !exists {
-		return nil, fmt.Errorf("[EmbeddingFactory] factory service type %s does not exist", config.ServiceType)
-	}
-
-	return creator(config)
-}
-
-func (f *Factory) IsRegistered(serviceType string) bool {
-	f.mu.RLock()
-	defer f.mu.RUnlock()
-	_, exists := f.creators[serviceType]
-
-	return exists
-}
-
-func (f *Factory) GetRegisteredTypes() []string {
-	f.mu.RLock()
-	defer f.mu.RUnlock()
-
-	types := make([]string, 0, len(f.creators))
-	for creator := range f.creators {
-		types = append(types, creator)
-	}
-
-	return types
-}
-
-func (f *Factory) registerDefaults() {
+func (f *EmbeddingFactory) registerDefaults() {
 	f.Register("openai", createOpenAIEmbedding)
 	f.Register("openrouter", createOpenRouterEmbedding)
 	f.Register("onnx", createOnnxEmbedding)
