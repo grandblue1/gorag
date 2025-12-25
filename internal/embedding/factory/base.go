@@ -9,6 +9,9 @@ import (
 
 type FactoryInterface interface {
 	Create(config Config) (base.EmbeddingService, error)
+	Register(serviceType string, creator EmbeddingCreator)
+	UnRegister(serviceType string)
+	IsRegistered(serviceType string) bool
 	registerDefaults()
 }
 
@@ -56,7 +59,7 @@ func (f *Factory) Create(config Config) (base.EmbeddingService, error) {
 	creator, exists := f.creators[config.ServiceType]
 	f.mu.Unlock()
 	if !exists {
-		return nil, fmt.Errorf("factory service type %s does not exist", config.ServiceType)
+		return nil, fmt.Errorf("[EmbeddingFactory] factory service type %s does not exist", config.ServiceType)
 	}
 
 	return creator(config)

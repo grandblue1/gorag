@@ -10,18 +10,18 @@ import (
 	"github.com/grandblue1/gorag/internal/chunker"
 	"github.com/grandblue1/gorag/internal/embedding/base"
 	"github.com/grandblue1/gorag/internal/rag"
-	"github.com/grandblue1/gorag/internal/vectordb"
+	"github.com/grandblue1/gorag/internal/vectordb/implementations"
 	"github.com/grandblue1/gorag/pkg/models"
 )
 
 type Server struct {
 	ragPipeline *rag.RAGPipeline
 	embService  base.EmbeddingService
-	vectorDB    *vectordb.QDrantClient
+	vectorDB    *implementations.QDrantClient
 	chunker     *chunker.TextSplitter
 }
 
-func NewServer(rp *rag.RAGPipeline, emb base.EmbeddingService, vdb *vectordb.QDrantClient, splitter *chunker.TextSplitter) *Server {
+func NewServer(rp *rag.RAGPipeline, emb base.EmbeddingService, vdb *implementations.QDrantClient, splitter *chunker.TextSplitter) *Server {
 	return &Server{
 		ragPipeline: rp,
 		embService:  emb,

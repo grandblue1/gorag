@@ -10,7 +10,7 @@ import (
 	embeddingFactory "github.com/grandblue1/gorag/internal/embedding/factory"
 	llmFactory "github.com/grandblue1/gorag/internal/llm/factory"
 	"github.com/grandblue1/gorag/internal/rag"
-	"github.com/grandblue1/gorag/internal/vectordb"
+	"github.com/grandblue1/gorag/internal/vectordb/implementations"
 	"github.com/joho/godotenv"
 )
 
@@ -40,7 +40,7 @@ func main() {
 		log.Fatalf("Failed to initialize LLM inference service: %v", err)
 	}
 
-	vectorDB, err := vectordb.NewQDrantClient(os.Getenv("QDRANT_URL"), os.Getenv("COLLECTION_NAME"))
+	vectorDB, err := implementations.NewQDrantClient(os.Getenv("QDRANT_URL"), os.Getenv("COLLECTION_NAME"))
 	if err != nil {
 		log.Fatalf("Failed to initialize vector database: %v", err)
 	}

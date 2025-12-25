@@ -7,21 +7,21 @@ import (
 
 	embeddingBase "github.com/grandblue1/gorag/internal/embedding/base"
 	llmBase "github.com/grandblue1/gorag/internal/llm/base"
-	"github.com/grandblue1/gorag/internal/vectordb"
+	"github.com/grandblue1/gorag/internal/vectordb/implementations"
 	"github.com/grandblue1/gorag/pkg/models"
 )
 
 type RAGPipeline struct {
 	embeddingService embeddingBase.EmbeddingService
 	inferenceService llmBase.InferenceService
-	vectorDB         *vectordb.QDrantClient
+	vectorDB         *implementations.QDrantClient
 	topK             int
 }
 
 func NewRagPipeline(
 	embService embeddingBase.EmbeddingService,
 	infService llmBase.InferenceService,
-	vdb *vectordb.QDrantClient,
+	vdb *implementations.QDrantClient,
 	topK int,
 ) *RAGPipeline {
 	return &RAGPipeline{

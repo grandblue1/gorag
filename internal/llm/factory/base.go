@@ -25,6 +25,9 @@ type Config struct {
 // FactoryInterface defines the interface for the LLM Inference factory
 type FactoryInterface interface {
 	Create(config Config) (base.InferenceService, error)
+	Register(serviceType string, creator InferenceCreator)
+	UnRegister(serviceType string)
+	IsRegistered(serviceType string) bool
 	registerDefaults()
 }
 
@@ -78,7 +81,7 @@ func (f *Factory) Create(config Config) (base.InferenceService, error) {
 	creator, exists := f.creators[config.ServiceType]
 	f.mu.Unlock()
 	if !exists {
-		return nil, fmt.Errorf("factory service type %s does not exist", config.ServiceType)
+		return nil, fmt.Errorf("[llmFactory] factory service type %s does not exist", config.ServiceType)
 	}
 
 	return creator(config)

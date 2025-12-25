@@ -1,4 +1,4 @@
-package vectordb
+package implementations
 
 import (
 	"context"
