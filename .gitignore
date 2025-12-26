@@ -2,3 +2,4 @@
 Dockerfile
 .env
 onnx/embedding_model/*
+python/pdf_service.py

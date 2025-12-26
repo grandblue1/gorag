@@ -79,9 +79,8 @@ type ExtractedImage struct {
 type ExtractedTable struct {
 	TableID    string
 	PageNumber int
-	Data       [][]string  // 2D array: rows x columns
-	Headers    []string    // Optional: first row as headers
-	BBox       BoundingBox // Position on page
+	Data       [][]string // 2D array: rows x columns
+	Headers    []string   // Optional: first row as headers
 }
 
 type BoundingBox struct {

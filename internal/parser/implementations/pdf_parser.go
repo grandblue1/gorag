@@ -145,12 +145,6 @@ func extractTables(tables []base.PythonTable) []models.ExtractedTable {
 			PageNumber: tbl.PageNumber,
 			Data:       tbl.Data,
 			Headers:    tbl.Headers,
-			BBox: models.BoundingBox{
-				X0: tbl.BBox.X0,
-				Y0: tbl.BBox.Y0,
-				X1: tbl.BBox.X1,
-				Y1: tbl.BBox.Y1,
-			},
 		}
 	}
 
