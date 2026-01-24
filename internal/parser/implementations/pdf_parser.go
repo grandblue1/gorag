@@ -1,96 +1,38 @@
 package implementations
 
 import (
-	"bytes"
 	"context"
 	"encoding/base64"
 	"fmt"
-	"io"
-	"mime/multipart"
-	"net/http"
-	"os"
-	"path/filepath"
-	"time"
 
 	"github.com/bytedance/sonic"
 	"github.com/grandblue1/gorag/internal/parser/base"
 	"github.com/grandblue1/gorag/pkg/models"
 )
 
-// PDFParser calls the Python PDF extraction service via HTTP
-type PDFParser struct {
-	serviceURL string
-	client     *http.Client
+// PDFParser parses raw JSON content from Python service into ParsedDocument
+type PDFParser struct{}
+
+// NewPDFParser creates a new PDF parser
+func NewPDFParser() *PDFParser {
+	return &PDFParser{}
 }
 
-// NewPDFParser creates a new HTTP-based PDF parser
-func NewPDFParser(serviceURL string) *PDFParser {
-	return &PDFParser{
-		serviceURL: serviceURL,
-		client: &http.Client{
-			Timeout: 5 * time.Minute, // Long timeout for large PDFs
-		},
-	}
-}
-
+// ParsePDF is kept for interface compatibility but not used in webhook flow
 func (p *PDFParser) ParsePDF(ctx context.Context, filePath string) (*models.ParsedDocument, error) {
-	// Open PDF file
-	file, err := os.Open(filePath)
-	if err != nil {
-		return nil, fmt.Errorf("failed to open PDF: %w", err)
-	}
-	defer file.Close()
+	return nil, fmt.Errorf("ParsePDF not implemented for webhook-based parser, use ParseFromJSON instead")
+}
 
-	// Create multipart form
-	body := &bytes.Buffer{}
-	writer := multipart.NewWriter(body)
-
-	part, err := writer.CreateFormFile("file", filepath.Base(filePath))
-	if err != nil {
-		return nil, fmt.Errorf("failed to create form file: %w", err)
-	}
-
-	if _, err := io.Copy(part, file); err != nil {
-		return nil, fmt.Errorf("failed to copy file: %w", err)
-	}
-
-	writer.Close()
-
-	// Create HTTP request
-	req, err := http.NewRequestWithContext(ctx, "POST", p.serviceURL+"/extract", body)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create request: %w", err)
-	}
-
-	req.Header.Set("Content-Type", writer.FormDataContentType())
-
-	// Send request
-	resp, err := p.client.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("failed to send request: %w", err)
-	}
-	defer resp.Body.Close()
-
-	// Check response status
-	if resp.StatusCode != http.StatusOK {
-		bodyBytes, _ := io.ReadAll(resp.Body)
-		return nil, fmt.Errorf("service returned error %d: %s", resp.StatusCode, string(bodyBytes))
-	}
-
-	// Read response
-	responseBytes, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read response: %w", err)
-	}
-
-	// Parse JSON response using the same logic as subprocess version
+// ParseFromJSON parses raw JSON bytes (from webhook) into ParsedDocument
+func (p *PDFParser) ParseFromJSON(ctx context.Context, jsonData []byte) (*models.ParsedDocument, error) {
+	// Parse JSON into PythonOutput format
 	var pythonOutput base.PythonOutput
 
-	if err := sonic.Unmarshal(responseBytes, &pythonOutput); err != nil {
+	if err := sonic.Unmarshal(jsonData, &pythonOutput); err != nil {
 		return nil, fmt.Errorf("failed to parse python output: %w", err)
 	}
 
-	// Convert to ParsedDocument using shared extraction functions
+	// Convert to ParsedDocument
 	pages := make([]models.PageContent, 0, len(pythonOutput.Pages))
 	for _, page := range pythonOutput.Pages {
 		images, err := extractImages(page.Images)

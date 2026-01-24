@@ -5,12 +5,14 @@ import (
 
 	indexerBase "github.com/grandblue1/gorag/internal/indexer/base"
 	"github.com/grandblue1/gorag/internal/loader/base"
+	vectordbBase "github.com/grandblue1/gorag/internal/vectordb/base"
 	baseFactory "github.com/grandblue1/gorag/pkg/factory"
 )
 
 type Config struct {
-	ServiceType    string
-	indexerService indexerBase.IndexerService
+	ServiceType     string
+	indexerService  indexerBase.IndexerService
+	vectordbService vectordbBase.VectorDBService
 }
 
 type LoaderFactory struct {
@@ -39,4 +41,6 @@ func (f *LoaderFactory) Create(config Config) (base.LoaderService, error) {
 
 func (f *LoaderFactory) registerDefaults() {
 	f.Register("elastic_loader", createElasticLoader)
+	f.Register("qdrant_loader", createQdrantLoader)
+	f.Register("regular_loader", createRegularLoader)
 }

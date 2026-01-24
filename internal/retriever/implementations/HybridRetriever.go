@@ -78,17 +78,3 @@ func (hr *HybridRetriever) Retrieve(ctx context.Context, query string, topK int)
 
 	return results, nil
 }
-
-func (hr *HybridRetriever) Close(ctx context.Context) error {
-	err := hr.VectorRetriever.Close(ctx)
-	if err != nil {
-		return fmt.Errorf("[HybridRetriever] error close vector retriever: %w", err)
-	}
-
-	err = hr.KeywordRetriever.Close(ctx)
-	if err != nil {
-		return fmt.Errorf("[HybridRetriever] error close keyword retriever: %w", err)
-	}
-
-	return nil
-}

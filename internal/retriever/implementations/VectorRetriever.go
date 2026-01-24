@@ -2,7 +2,6 @@ package implementations
 
 import (
 	"context"
-	"fmt"
 
 	embeddingBase "github.com/grandblue1/gorag/internal/embedding/base"
 	vectordbBase "github.com/grandblue1/gorag/internal/vectordb/base"
@@ -31,18 +30,4 @@ func (vr *VectorRetriever) Retrieve(ctx context.Context, query string, topK int)
 		return nil, err
 	}
 	return vr.db.Search(ctx, queryVector, topK, vr.scoreThreshold)
-}
-
-// Close closes the underlying vector database connection.
-func (vr *VectorRetriever) Close(ctx context.Context) error {
-	err := vr.db.Close()
-	if err != nil {
-		return fmt.Errorf("[VectorRetriever] error close vector db: %w", err)
-	}
-	err = vr.emb.Close()
-	if err != nil {
-		return fmt.Errorf("[VectorRetriever] error close embedding service: %w", err)
-	}
-
-	return nil
 }

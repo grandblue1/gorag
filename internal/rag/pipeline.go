@@ -63,10 +63,3 @@ func (p *RAGPipeline) Query(ctx context.Context, question string) (*models.RAGRe
 		TokenUsed: tokenUsed,
 	}, nil
 }
-
-func (p *RAGPipeline) Close(ctx context.Context) error {
-	if err := p.retriever.Close(ctx); err != nil {
-		return fmt.Errorf("failed to close retriever: %w", err)
-	}
-	return nil
-}

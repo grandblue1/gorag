@@ -8,5 +8,4 @@ import (
 
 type RetrieverService interface {
 	Retrieve(ctx context.Context, queryString string, topK int) ([]models.SearchResult, error)
-	Close(ctx context.Context) error
 }
