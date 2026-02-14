@@ -182,7 +182,7 @@ func (w *InMemoryWorker) processTables(ctx context.Context, workerID int, parsed
 	for _, page := range parsedDoc.Pages {
 		for i, table := range page.Tables {
 			// Convert table to Markdown format
-			content := convertTableToMarkdown(table)
+			content := base.ConvertTableToMarkdown(table)
 			if content == "" {
 				log.Printf("Worker %d: skipping empty table on page %d", workerID, page.PageNumber)
 				continue
@@ -378,53 +378,4 @@ func countImages(doc *models.ParsedDocument) int {
 		count += len(page.Images)
 	}
 	return count
-}
-
-func countTables(doc *models.ParsedDocument) int {
-	count := 0
-	for _, page := range doc.Pages {
-		count += len(page.Tables)
-	}
-	return count
-}
-
-// convertTableToMarkdown converts a table structure to markdown format
-// This format is LLM-friendly and preserves table structure for better retrieval
-func convertTableToMarkdown(table models.ExtractedTable) string {
-	if len(table.Data) == 0 {
-		return ""
-	}
-
-	var markdown string
-
-	// Add headers if available
-	if len(table.Headers) > 0 {
-		// Header row
-		markdown += "| " + joinWithSeparator(table.Headers, " | ") + " |\n"
-
-		// Separator row (markdown table syntax)
-		separators := make([]string, len(table.Headers))
-		for i := range separators {
-			separators[i] = "---"
-		}
-		markdown += "| " + joinWithSeparator(separators, " | ") + " |\n"
-	}
-
-	// Data rows
-	for _, row := range table.Data {
-		markdown += "| " + joinWithSeparator(row, " | ") + " |\n"
-	}
-
-	return markdown
-}
-
-func joinWithSeparator(items []string, separator string) string {
-	result := ""
-	for i, item := range items {
-		if i > 0 {
-			result += separator
-		}
-		result += item
-	}
-	return result
 }

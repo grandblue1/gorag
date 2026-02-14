@@ -1,7 +1,6 @@
 package implementations
 
 import (
-	"context"
 	"encoding/base64"
 	"fmt"
 
@@ -10,21 +9,16 @@ import (
 	"github.com/grandblue1/gorag/pkg/models"
 )
 
-// PDFParser parses raw JSON content from Python service into ParsedDocument
-type PDFParser struct{}
+// Parser parses raw JSON content from Python service into ParsedDocument
+type Parser struct{}
 
-// NewPDFParser creates a new PDF parser
-func NewPDFParser() *PDFParser {
-	return &PDFParser{}
+// NewParser creates a new PDF parser
+func NewParser() *Parser {
+	return &Parser{}
 }
 
-// ParsePDF is kept for interface compatibility but not used in webhook flow
-func (p *PDFParser) ParsePDF(ctx context.Context, filePath string) (*models.ParsedDocument, error) {
-	return nil, fmt.Errorf("ParsePDF not implemented for webhook-based parser, use ParseFromJSON instead")
-}
-
-// ParseFromJSON parses raw JSON bytes (from webhook) into ParsedDocument
-func (p *PDFParser) ParseFromJSON(ctx context.Context, jsonData []byte) (*models.ParsedDocument, error) {
+// Parse parses raw JSON bytes (from webhook) into ParsedDocument
+func (p *Parser) Parse(jsonData []byte) (*models.ParsedDocument, error) {
 	// Parse JSON into PythonOutput format
 	var pythonOutput base.PythonOutput
 

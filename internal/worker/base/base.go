@@ -43,3 +43,44 @@ type Worker interface {
 	// Stop gracefully shuts down the worker
 	Stop()
 }
+
+// ConvertTableToMarkdown converts a table structure to markdown format
+// This format is LLM-friendly and preserves table structure for better retrieval
+func ConvertTableToMarkdown(table models.ExtractedTable) string {
+	if len(table.Data) == 0 {
+		return ""
+	}
+
+	var markdown string
+
+	// Add headers if available
+	if len(table.Headers) > 0 {
+		// Header row
+		markdown += "| " + JoinWithSeparator(table.Headers, " | ") + " |\n"
+
+		// Separator row (markdown table syntax)
+		separators := make([]string, len(table.Headers))
+		for i := range separators {
+			separators[i] = "---"
+		}
+		markdown += "| " + JoinWithSeparator(separators, " | ") + " |\n"
+	}
+
+	// Data rows
+	for _, row := range table.Data {
+		markdown += "| " + JoinWithSeparator(row, " | ") + " |\n"
+	}
+
+	return markdown
+}
+
+func JoinWithSeparator(items []string, separator string) string {
+	result := ""
+	for i, item := range items {
+		if i > 0 {
+			result += separator
+		}
+		result += item
+	}
+	return result
+}

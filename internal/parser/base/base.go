@@ -1,13 +1,11 @@
 package base
 
 import (
-	"context"
-
 	"github.com/grandblue1/gorag/pkg/models"
 )
 
 type ParserService interface {
-	ParsePDF(ctx context.Context, filePath string) (*models.ParsedDocument, error)
+	Parse(jsonData []byte) (*models.ParsedDocument, error)
 }
 
 type PythonOutput struct {

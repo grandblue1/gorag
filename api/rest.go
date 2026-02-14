@@ -29,7 +29,7 @@ type Server struct {
 	vectorDB         vectordbBase.VectorDBService
 	chunker          *chunker.TextSplitter
 	worker           workerbase.Worker
-	pdfParser        *parserimpls.PDFParser
+	Parser           *parserimpls.Parser
 	pythonServiceURL string
 	webhookURL       string
 	uploadDir        string
@@ -47,7 +47,7 @@ func NewServer(rp *rag.RAGPipeline, emb embeddingBase.EmbeddingService, vdb vect
 // SetPDFIngestion configures PDF ingestion components
 func (s *Server) SetPDFIngestion(worker workerbase.Worker, pythonServiceURL, webhookURL, uploadDir string) {
 	s.worker = worker
-	s.pdfParser = parserimpls.NewPDFParser()
+	s.Parser = parserimpls.NewParser()
 	s.pythonServiceURL = pythonServiceURL
 	s.webhookURL = webhookURL
 	s.uploadDir = uploadDir
@@ -301,7 +301,7 @@ func (s *Server) handlePDFWebhook(c *fiber.Ctx) error {
 	// Parse raw JSON payload into ParsedDocument (only for completed status)
 	var parsedDoc *models.ParsedDocument
 	if jobStatus == workerbase.JobStatusCompleted && len(payload.Payload) > 0 {
-		doc, err := s.pdfParser.ParseFromJSON(context.Background(), payload.Payload)
+		doc, err := s.Parser.Parse(payload.Payload)
 		if err != nil {
 			log.Printf("Failed to parse JSON payload for job %s: %v", payload.JobID, err)
 			// Treat parsing failure as job failure
