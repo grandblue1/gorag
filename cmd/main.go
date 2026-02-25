@@ -20,6 +20,7 @@ import (
 	llmFactory "github.com/grandblue1/gorag/internal/llm/factory"
 	loaderBase "github.com/grandblue1/gorag/internal/loader/base"
 	loaderFactory "github.com/grandblue1/gorag/internal/loader/factory"
+	parserimpls "github.com/grandblue1/gorag/internal/parser/implementations"
 	"github.com/grandblue1/gorag/internal/rag"
 	retrieverBase "github.com/grandblue1/gorag/internal/retriever/base"
 	retrieverFactory "github.com/grandblue1/gorag/internal/retriever/factory"
@@ -27,6 +28,8 @@ import (
 	vectordbFactory "github.com/grandblue1/gorag/internal/vectordb/factory"
 	workerbase "github.com/grandblue1/gorag/internal/worker/base"
 	workerimpls "github.com/grandblue1/gorag/internal/worker/implementations"
+	"github.com/grandblue1/gorag/internal/worker/processor"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/joho/godotenv"
 )
 
@@ -317,9 +320,41 @@ func initializePDFIngestion(server *api.Server, port int, services *Services) wo
 		}
 	}
 
-	// Create worker with services
-	worker := workerimpls.NewInMemoryWorker(workerCount, services.Embedding, services.Loader, services.Chunker)
-	worker.Start()
+	// Create shared document processor
+	proc := processor.NewDocumentProcessor(services.Embedding, services.Loader, services.Chunker)
+
+	// Select worker type
+	workerType := os.Getenv("WORKER_TYPE")
+	if workerType == "" {
+		workerType = "memory"
+	}
+
+	var worker workerbase.Worker
+	switch workerType {
+	case "postgres":
+		postgresURL := os.Getenv("POSTGRES_URL")
+		if postgresURL == "" {
+			log.Fatal("POSTGRES_URL is required when WORKER_TYPE=postgres")
+		}
+
+		pool, err := pgxpool.New(context.Background(), postgresURL)
+		if err != nil {
+			log.Fatalf("Failed to create pgxpool: %v", err)
+		}
+
+		parser := parserimpls.NewParser()
+		pgWorker := workerimpls.NewPostgresWorker(pool, postgresURL, workerCount, parser, proc)
+		pgWorker.Start()
+		worker = pgWorker
+
+		log.Printf("  Worker type: postgres (LISTEN/NOTIFY)")
+	default:
+		memWorker := workerimpls.NewInMemoryWorker(workerCount, proc)
+		memWorker.Start()
+		worker = memWorker
+
+		log.Printf("  Worker type: memory")
+	}
 
 	// Construct webhook URL
 	webhookURL := os.Getenv("WEBHOOK_URL")

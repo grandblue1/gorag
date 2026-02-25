@@ -313,7 +313,7 @@ func (s *Server) handlePDFWebhook(c *fiber.Ctx) error {
 	}
 
 	// Process webhook (send to worker)
-	if err := s.worker.ProcessWebhook(payload.JobID, jobStatus, parsedDoc, payload.Error); err != nil {
+	if err := s.worker.ProcessWebhook(payload.JobID, jobStatus, payload.Payload, parsedDoc, payload.Error); err != nil {
 		log.Printf("Failed to process webhook for job %s: %v", payload.JobID, err)
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to process webhook"})
 	}

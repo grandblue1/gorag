@@ -7,10 +7,8 @@ import (
 	"sync"
 	"time"
 
-	chunker "github.com/grandblue1/gorag/internal/chunker/implementations"
-	embeddingBase "github.com/grandblue1/gorag/internal/embedding/base"
-	loaderBase "github.com/grandblue1/gorag/internal/loader/base"
 	"github.com/grandblue1/gorag/internal/worker/base"
+	"github.com/grandblue1/gorag/internal/worker/processor"
 	"github.com/grandblue1/gorag/pkg/models"
 )
 
@@ -24,30 +22,24 @@ type ProcessTask struct {
 type InMemoryWorker struct {
 	jobs        map[string]*base.Job
 	jobsMux     sync.RWMutex
-	taskQueue   chan ProcessTask // Tasks to process (from webhooks)
+	taskQueue   chan ProcessTask
 	workerCount int
 	stopChan    chan struct{}
 	wg          sync.WaitGroup
-	embService  embeddingBase.EmbeddingService
-	loader      loaderBase.LoaderService
-	chunker     *chunker.TextSplitter
+	processor   *processor.DocumentProcessor
 }
 
 // NewInMemoryWorker creates a new in-memory worker
 func NewInMemoryWorker(
 	workerCount int,
-	embService embeddingBase.EmbeddingService,
-	loader loaderBase.LoaderService,
-	chunker *chunker.TextSplitter,
+	proc *processor.DocumentProcessor,
 ) *InMemoryWorker {
 	return &InMemoryWorker{
 		jobs:        make(map[string]*base.Job),
 		taskQueue:   make(chan ProcessTask, 100),
 		workerCount: workerCount,
 		stopChan:    make(chan struct{}),
-		embService:  embService,
-		loader:      loader,
-		chunker:     chunker,
+		processor:   proc,
 	}
 }
 
@@ -65,13 +57,8 @@ func (w *InMemoryWorker) Start() {
 func (w *InMemoryWorker) Stop() {
 	log.Println("Stopping workers...")
 
-	// Signal all workers to stop
 	close(w.stopChan)
-
-	// Wait for all workers to finish processing current tasks
 	w.wg.Wait()
-
-	// Now safe to close the task queue
 	close(w.taskQueue)
 
 	log.Println("All workers stopped gracefully")
@@ -108,8 +95,9 @@ func (w *InMemoryWorker) GetJob(jobID string) (*base.Job, bool) {
 	return job, exists
 }
 
-// ProcessWebhook handles incoming webhook with parsed document
-func (w *InMemoryWorker) ProcessWebhook(jobID string, status base.JobStatus, result *models.ParsedDocument, errorMsg string) error {
+// ProcessWebhook handles incoming webhook with parsed document.
+// rawContent is ignored by InMemoryWorker (used by PostgresWorker).
+func (w *InMemoryWorker) ProcessWebhook(jobID string, status base.JobStatus, rawContent []byte, result *models.ParsedDocument, errorMsg string) error {
 	w.jobsMux.Lock()
 	job, exists := w.jobs[jobID]
 	if !exists {
@@ -117,14 +105,11 @@ func (w *InMemoryWorker) ProcessWebhook(jobID string, status base.JobStatus, res
 		return fmt.Errorf("job %s not found", jobID)
 	}
 
-	// Update job status from webhook
 	job.Status = base.JobStatusProcessing
 	job.UpdatedAt = time.Now()
 	w.jobsMux.Unlock()
 
-	// Handle webhook result
 	if status == base.JobStatusFailed {
-		// Python service reported failure
 		w.jobsMux.Lock()
 		job.Status = base.JobStatusFailed
 		job.Error = errorMsg
@@ -135,7 +120,6 @@ func (w *InMemoryWorker) ProcessWebhook(jobID string, status base.JobStatus, res
 		return nil
 	}
 
-	// Queue task for async processing (chunking, embedding, etc.)
 	select {
 	case w.taskQueue <- ProcessTask{JobID: jobID, Result: result}:
 		log.Printf("Job %s queued for processing", jobID)
@@ -174,82 +158,7 @@ func (w *InMemoryWorker) worker(workerID int) {
 	}
 }
 
-// processTables processes tables as separate documents with type Table
-func (w *InMemoryWorker) processTables(ctx context.Context, workerID int, parsedDoc *models.ParsedDocument) ([]models.Document, error) {
-	var tableDocs []models.Document
-	tableCount := 0
-
-	for _, page := range parsedDoc.Pages {
-		for i, table := range page.Tables {
-			// Convert table to Markdown format
-			content := base.ConvertTableToMarkdown(table)
-			if content == "" {
-				log.Printf("Worker %d: skipping empty table on page %d", workerID, page.PageNumber)
-				continue
-			}
-
-			// Generate embedding for table content
-			embedding, err := w.embService.GenerateEmbedding(ctx, content)
-			if err != nil {
-				log.Printf("Worker %d: failed to embed table %s: %v (skipping)", workerID, table.TableID, err)
-				continue // Skip this table, don't fail entire job
-			}
-
-			// Create table document with rich metadata
-			tableDoc := models.Document{
-				ID:        fmt.Sprintf("%s_page_%d_table_%d", parsedDoc.DocumentID, page.PageNumber, i),
-				ParentID:  parsedDoc.DocumentID,
-				Type:      models.DocumentTypeTable,
-				Content:   content,
-				Embedding: embedding,
-				Metadata: map[string]interface{}{
-					"page_number":  page.PageNumber,
-					"table_id":     table.TableID,
-					"row_count":    len(table.Data),
-					"column_count": len(table.Headers),
-					"has_headers":  len(table.Headers) > 0,
-					"source_type":  "pdf",
-				},
-			}
-
-			// Merge with parent metadata
-			for k, v := range parsedDoc.Metadata {
-				if _, exists := tableDoc.Metadata[k]; !exists {
-					tableDoc.Metadata[k] = v
-				}
-			}
-
-			tableDocs = append(tableDocs, tableDoc)
-			tableCount++
-		}
-	}
-
-	log.Printf("Worker %d: processed %d tables", workerID, tableCount)
-	return tableDocs, nil
-}
-
-// processImages creates placeholder image documents for future vision processing
-func (w *InMemoryWorker) processImages(ctx context.Context, workerID int, parsedDoc *models.ParsedDocument) ([]models.Document, error) {
-	var imageDocs []models.Document
-
-	// TODO: Implement image processing pipeline
-	// Step 1: Save images to storage (local/S3)
-	// Step 2: Generate captions using vision model (BLIP-2, GPT-4V, LLaVA)
-	// Step 3: Extract text using OCR if needed (PaddleOCR)
-	// Step 4: Generate embeddings from captions
-	// Step 5: Store image path in ImageURL field
-
-	imageCount := countImages(parsedDoc)
-	if imageCount > 0 {
-		log.Printf("Worker %d: found %d images (vision processing not yet implemented)", workerID, imageCount)
-	}
-
-	// For now, return empty slice - images will be added in future PR
-	return imageDocs, nil
-}
-
-// processTask handles the actual document processing (chunking, embedding, storage)
-// Processes text, tables, and images as separate document types
+// processTask delegates to the shared DocumentProcessor
 func (w *InMemoryWorker) processTask(workerID int, task ProcessTask) {
 	log.Printf("Worker %d processing job %s", workerID, task.JobID)
 
@@ -263,119 +172,21 @@ func (w *InMemoryWorker) processTask(workerID int, task ProcessTask) {
 	}
 
 	ctx := context.Background()
-	var allDocs []models.Document
 
-	// Step 1: Process text chunks
-	textDocs, err := w.processTextChunks(ctx, workerID, task.Result)
-	if err != nil {
-		w.markJobFailed(job, fmt.Sprintf("failed to process text: %v", err))
-		log.Printf("Worker %d: failed to process text for job %s: %v", workerID, task.JobID, err)
+	if err := w.processor.ProcessDocument(ctx, task.JobID, task.Result); err != nil {
+		w.jobsMux.Lock()
+		job.Status = base.JobStatusFailed
+		job.Error = err.Error()
+		job.UpdatedAt = time.Now()
+		w.jobsMux.Unlock()
+
+		log.Printf("Worker %d: job %s failed: %v", workerID, task.JobID, err)
 		return
 	}
-	allDocs = append(allDocs, textDocs...)
 
-	// Step 2: Process tables as separate documents
-	tableDocs, err := w.processTables(ctx, workerID, task.Result)
-	if err != nil {
-		w.markJobFailed(job, fmt.Sprintf("failed to process tables: %v", err))
-		log.Printf("Worker %d: failed to process tables for job %s: %v", workerID, task.JobID, err)
-		return
-	}
-	allDocs = append(allDocs, tableDocs...)
-
-	// Step 3: Process images (placeholder for future implementation)
-	imageDocs, err := w.processImages(ctx, workerID, task.Result)
-	if err != nil {
-		w.markJobFailed(job, fmt.Sprintf("failed to process images: %v", err))
-		log.Printf("Worker %d: failed to process images for job %s: %v", workerID, task.JobID, err)
-		return
-	}
-	allDocs = append(allDocs, imageDocs...)
-
-	// Step 4: Index all documents (text + tables + images)
-	if len(allDocs) > 0 {
-		if err := w.loader.IndexDocuments(ctx, allDocs); err != nil {
-			w.markJobFailed(job, fmt.Sprintf("failed to index documents: %v", err))
-			log.Printf("Worker %d: failed to index documents for job %s: %v", workerID, task.JobID, err)
-			return
-		}
-	} else {
-		log.Printf("Worker %d: no documents to index for job %s", workerID, task.JobID)
-	}
-
-	// Mark job as completed
-	w.markJobCompleted(job, task.Result)
-
-	log.Printf("Worker %d completed job %s (%d pages, %d text chunks, %d tables, %d images)",
-		workerID, task.JobID,
-		len(task.Result.Pages),
-		len(textDocs),
-		len(tableDocs),
-		len(imageDocs))
-}
-
-// processTextChunks extracts text from pages, chunks it, and creates text documents
-func (w *InMemoryWorker) processTextChunks(ctx context.Context, workerID int, parsedDoc *models.ParsedDocument) ([]models.Document, error) {
-	// Extract and concatenate text from all pages (excluding tables - they're processed separately)
-	var fullText string
-	for _, page := range parsedDoc.Pages {
-		fullText += page.Text + "\n\n"
-	}
-
-	// Chunk the text
-	chunks := w.chunker.SplitText(fullText)
-	if len(chunks) == 0 {
-		log.Printf("Worker %d: no text chunks generated", workerID)
-		return []models.Document{}, nil
-	}
-
-	log.Printf("Worker %d: generated %d text chunks", workerID, len(chunks))
-
-	// Generate embeddings for chunks
-	embeddings, err := w.embService.BatchGenerateEmbeddings(ctx, chunks)
-	if err != nil {
-		return nil, fmt.Errorf("failed to generate embeddings: %w", err)
-	}
-
-	// Create text document objects
-	textDocs := make([]models.Document, len(chunks))
-	for i, chunk := range chunks {
-		textDocs[i] = models.Document{
-			ID:        fmt.Sprintf("%s_text_chunk_%d", parsedDoc.DocumentID, i),
-			ParentID:  parsedDoc.DocumentID,
-			Type:      models.DocumentTypeText,
-			Content:   chunk,
-			Metadata:  parsedDoc.Metadata,
-			Embedding: embeddings[i],
-		}
-	}
-
-	return textDocs, nil
-}
-
-// markJobCompleted marks a job as completed
-func (w *InMemoryWorker) markJobCompleted(job *base.Job, result *models.ParsedDocument) {
 	w.jobsMux.Lock()
-	job.Result = result
+	job.Result = task.Result
 	job.Status = base.JobStatusCompleted
 	job.UpdatedAt = time.Now()
 	w.jobsMux.Unlock()
-}
-
-// markJobFailed marks a job as failed with error message
-func (w *InMemoryWorker) markJobFailed(job *base.Job, errorMsg string) {
-	w.jobsMux.Lock()
-	job.Status = base.JobStatusFailed
-	job.Error = errorMsg
-	job.UpdatedAt = time.Now()
-	w.jobsMux.Unlock()
-}
-
-// Helper functions
-func countImages(doc *models.ParsedDocument) int {
-	count := 0
-	for _, page := range doc.Pages {
-		count += len(page.Images)
-	}
-	return count
 }

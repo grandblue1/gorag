@@ -10,6 +10,7 @@ import (
 type JobStatus string
 
 const (
+	JobStatusSubmitted  JobStatus = "submitted"
 	JobStatusPending    JobStatus = "pending"
 	JobStatusProcessing JobStatus = "processing"
 	JobStatusCompleted  JobStatus = "completed"
@@ -34,8 +35,9 @@ type Worker interface {
 	// GetJob retrieves job status and result
 	GetJob(jobID string) (*Job, bool)
 
-	// ProcessWebhook handles incoming webhook with parsed document
-	ProcessWebhook(jobID string, status JobStatus, result *models.ParsedDocument, errorMsg string) error
+	// ProcessWebhook handles incoming webhook with parsed document.
+	// rawContent is the raw JSON payload (used by PostgresWorker to store in DB).
+	ProcessWebhook(jobID string, status JobStatus, rawContent []byte, result *models.ParsedDocument, errorMsg string) error
 
 	// Start begins the worker processing loop
 	Start()

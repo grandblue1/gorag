@@ -10,7 +10,7 @@ import (
 )
 
 func TestConcurrentEmbeddingsStress(t *testing.T) {
-	oe, err := implementations.NewOnnxEmbeddings("../onnx/embedding_model/model.onnx", "../onnx/embedding_model/tokenizer.json", 4)
+	oe, err := implementations.NewOnnxEmbeddings("../onnx/embedding_model/model.onnx", "../onnx/embedding_model/tokenizer.json")
 	if err != nil {
 		t.Fatal(err)
 	}
